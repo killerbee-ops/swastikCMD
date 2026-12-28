@@ -1,0 +1,882 @@
+import React, { useState } from 'react'
+import { ArrowLeft, Upload, Check } from 'lucide-react'
+import {
+  ARMED_ROLE_OPTIONS,
+  CITY_OPTIONS,
+  COMPANY_DOC_CHECKLIST,
+  DUTY_HOUR_OPTIONS,
+  FACILITY_OPTIONS,
+  JOB_TYPE_OPTIONS,
+  SERVICE_WINGS,
+  SHIFT_OPTIONS,
+  STANDARD_DOC_CHECKLIST,
+  TENURE_OPTIONS,
+  WEEKLY_OFF_OPTIONS,
+} from '../utils/helpers'
+
+export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onCompleteCompany }) {
+  const isEmployer = portal === 'company'
+  const [step, setStep] = useState(1)
+
+  // Agniveer 4-step state
+  const [agn, setAgn] = useState({
+    fullName: '',
+    phone: '',
+    password: '',
+    agreed: false,
+    headline: 'Ex-Agniveer, security guard',
+    bio: '',
+    dateOfBirth: '',
+    location: '',
+    wing: 'Indian Army',
+    tenure: '4 years',
+    trade: 'General Duty',
+    heightWeight: '',
+    languages: 'Hindi, English',
+    skillsText: '',
+    habitsText: '',
+    selectedDocs: ['discharge', 'skill', 'gov_id', 'marksheet'],
+    openToWork: true,
+    jobRole: 'Security guard, supervisor, driver',
+    preferredCity: 'Chandigarh',
+    secondCity: 'Delhi',
+    minSalary: '20000',
+    expectedSalary: '28000',
+    shifts: ['Day'],
+    dutyHours: '8 hours',
+    weeklyOff: '1 a week',
+    facilities: ['Food', 'PF', 'ESIC'],
+    jobTypes: ['Permanent'],
+    armedRole: 'Unarmed',
+    canJoinFrom: 'Within 15 days',
+    willingToRelocate: true,
+  })
+
+  // Company 3-step state
+  const [comp, setComp] = useState({
+    name: '',
+    contactRole: '',
+    email: '',
+    phone: '',
+    password: '',
+    about: '',
+    address: '',
+    cin: '',
+    gstin: '',
+    psaraNumber: '',
+    psaraValidUntil: '',
+    industry: 'Security Services',
+    docsStatus: {},
+    acceptedFee: false,
+  })
+
+  const toggleArr = (arr, item) =>
+    arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item]
+
+  const theme = isEmployer
+    ? {
+        bg: 'bg-[#f3f5f7] text-slate-900',
+        header: 'bg-[#1f262c] text-white',
+        logo: 'bg-white text-[#1f262c]',
+        badge: 'border-slate-600 bg-slate-800 text-slate-300',
+        card: 'border-slate-200 bg-white',
+        input:
+          'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1f262c] focus:outline-none',
+        primary:
+          'w-full rounded-md bg-[#1f262c] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#14191e] disabled:opacity-40',
+        secondary:
+          'rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50',
+        accent: 'text-[#1f262c]',
+        chipActive: 'border-[#1f262c] bg-[#1f262c] text-white',
+        chipIdle: 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
+        checkbox: 'accent-[#1f262c]',
+      }
+    : {
+        bg: 'bg-[#f6f5f1] text-[#161816]',
+        header: 'border-b border-[#e2e0d8] bg-white text-[#161816]',
+        logo: 'bg-[#2d3a2e] text-[#f6f5f1]',
+        badge: 'border-[#d6d3c9] bg-[#f6f5f1] text-[#2d3a2e]',
+        card: 'border-[#e2e0d8] bg-white',
+        input:
+          'w-full rounded-md border border-[#d8d5cc] bg-white px-3 py-2 text-sm text-[#161816] placeholder:text-stone-400 focus:border-[#2d3a2e] focus:outline-none',
+        primary:
+          'w-full rounded-md bg-[#2d3a2e] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#222c23] disabled:opacity-40',
+        secondary:
+          'rounded-md border border-[#d8d5cc] bg-white px-3.5 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50',
+        accent: 'text-[#2d3a2e]',
+        chipActive: 'border-[#2d3a2e] bg-[#2d3a2e] text-white',
+        chipIdle: 'border-[#d8d5cc] bg-white text-stone-700 hover:bg-stone-50',
+        checkbox: 'accent-[#2d3a2e]',
+      }
+
+  const totalSteps = isEmployer ? 3 : 4
+
+  return (
+    <div className={`flex min-h-screen flex-col ${theme.bg}`}>
+      <header className={`sticky top-0 z-30 ${theme.header}`}>
+        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-4 px-5">
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={onBack} className="flex items-center gap-2.5">
+              <span className={`flex h-6 w-6 items-center justify-center rounded-[3px] text-[10px] font-bold ${theme.logo}`}>
+                SC
+              </span>
+              <span className="text-sm font-semibold tracking-[0.04em]">SWASTIK CMD</span>
+            </button>
+            <span className={`hidden rounded-[3px] border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider sm:inline-block ${theme.badge}`}>
+              {isEmployer ? 'Employer Registration' : 'Agniveer Registration'}
+            </span>
+          </div>
+          <span className="font-mono text-xs opacity-70">
+            Step {step} of {totalSteps}
+          </span>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-2xl flex-1 px-5 py-8 sm:py-10">
+        <button
+          type="button"
+          onClick={() => (step === 1 ? onBack() : setStep((s) => s - 1))}
+          className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium opacity-70 transition hover:opacity-100"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back
+        </button>
+
+        {/* Progress hairline */}
+        <div className="mb-6 flex gap-1.5">
+          {Array.from({ length: totalSteps }).map((_, i) => (
+            <span
+              key={i}
+              className={`h-1 flex-1 rounded-full ${
+                i < step
+                  ? isEmployer
+                    ? 'bg-[#1f262c]'
+                    : 'bg-[#2d3a2e]'
+                  : 'bg-stone-300/60'
+              }`}
+            />
+          ))}
+        </div>
+
+        <div className={`rounded-md border p-6 sm:p-8 ${theme.card}`}>
+          {/* AGNIVEER 4-STEP FLOW */}
+          {!isEmployer && step === 1 && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                setStep(2)
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-stone-400">
+                  Step 1 of 4
+                </p>
+                <h1 className="mt-1 font-mono text-xl font-medium">Create your account</h1>
+                <p className="mt-1 text-xs text-stone-500">
+                  Free for Agniveers. Never pay anyone for a job here.
+                </p>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Full name</label>
+                <input
+                  required
+                  type="text"
+                  value={agn.fullName}
+                  onChange={(e) => setAgn((a) => ({ ...a, fullName: e.target.value }))}
+                  placeholder="As on discharge certificate"
+                  className={theme.input}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Mobile number</label>
+                <input
+                  required
+                  type="tel"
+                  value={agn.phone}
+                  onChange={(e) => setAgn((a) => ({ ...a, phone: e.target.value }))}
+                  placeholder="10 digits"
+                  className={theme.input}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Password</label>
+                <input
+                  required
+                  type="password"
+                  minLength={8}
+                  value={agn.password}
+                  onChange={(e) => setAgn((a) => ({ ...a, password: e.target.value }))}
+                  placeholder="At least 8 characters"
+                  className={theme.input}
+                />
+              </div>
+              <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-xs text-stone-600">
+                <input
+                  required
+                  type="checkbox"
+                  checked={agn.agreed}
+                  onChange={(e) => setAgn((a) => ({ ...a, agreed: e.target.checked }))}
+                  className={`mt-0.5 h-4 w-4 ${theme.checkbox}`}
+                />
+                I agree to my details being checked and used to find me work.
+              </label>
+              <button type="submit" className={theme.primary}>
+                Register
+              </button>
+            </form>
+          )}
+
+          {!isEmployer && step === 2 && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                setStep(3)
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-stone-400">
+                  Step 2 of 4
+                </p>
+                <h1 className="mt-1 font-mono text-xl font-medium">About you</h1>
+              </div>
+              <div className="flex items-center justify-between rounded-md border border-[#e2e0d8] bg-[#faf9f6] px-4 py-3 text-xs">
+                <span className="font-medium">Profile photo</span>
+                <label className={`cursor-pointer ${theme.secondary}`}>
+                  Upload
+                  <input type="file" accept="image/*" className="hidden" />
+                </label>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Headline</label>
+                  <input
+                    type="text"
+                    value={agn.headline}
+                    onChange={(e) => setAgn((a) => ({ ...a, headline: e.target.value }))}
+                    placeholder="Ex-Agniveer, security guard"
+                    className={theme.input}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Date of birth</label>
+                  <input
+                    type="text"
+                    value={agn.dateOfBirth}
+                    onChange={(e) => setAgn((a) => ({ ...a, dateOfBirth: e.target.value }))}
+                    placeholder="DD/MM/YYYY"
+                    className={theme.input}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">About me</label>
+                <textarea
+                  rows={2}
+                  value={agn.bio}
+                  onChange={(e) => setAgn((a) => ({ ...a, bio: e.target.value }))}
+                  placeholder="A few lines in your words (do not add unit names or postings)"
+                  className={theme.input}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Service wing</label>
+                  <select
+                    value={agn.wing}
+                    onChange={(e) => setAgn((a) => ({ ...a, wing: e.target.value }))}
+                    className={theme.input}
+                  >
+                    {SERVICE_WINGS.map((w) => (
+                      <option key={w} value={w}>{w}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Tenure</label>
+                  <select
+                    value={agn.tenure}
+                    onChange={(e) => setAgn((a) => ({ ...a, tenure: e.target.value }))}
+                    className={theme.input}
+                  >
+                    {TENURE_OPTIONS.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Trade</label>
+                  <input
+                    type="text"
+                    value={agn.trade}
+                    onChange={(e) => setAgn((a) => ({ ...a, trade: e.target.value }))}
+                    placeholder="General Duty"
+                    className={theme.input}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium">District and state</label>
+                  <input
+                    type="text"
+                    value={agn.location}
+                    onChange={(e) => setAgn((a) => ({ ...a, location: e.target.value }))}
+                    placeholder="Where you live"
+                    className={theme.input}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Height and weight</label>
+                  <input
+                    type="text"
+                    value={agn.heightWeight}
+                    onChange={(e) => setAgn((a) => ({ ...a, heightWeight: e.target.value }))}
+                    placeholder="e.g., 175 cm, 70 kg"
+                    className={theme.input}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Languages</label>
+                <input
+                  type="text"
+                  value={agn.languages}
+                  onChange={(e) => setAgn((a) => ({ ...a, languages: e.target.value }))}
+                  placeholder="Hindi, English"
+                  className={theme.input}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Skills (comma separated)</label>
+                  <input
+                    type="text"
+                    value={agn.skillsText}
+                    onChange={(e) => setAgn((a) => ({ ...a, skillsText: e.target.value }))}
+                    placeholder="Guard duty, first aid"
+                    className={theme.input}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Personal habits</label>
+                  <input
+                    type="text"
+                    value={agn.habitsText}
+                    onChange={(e) => setAgn((a) => ({ ...a, habitsText: e.target.value }))}
+                    placeholder="Daily fitness training"
+                    className={theme.input}
+                  />
+                </div>
+              </div>
+              <button type="submit" className={theme.primary}>
+                Save and add documents
+              </button>
+            </form>
+          )}
+
+          {!isEmployer && step === 3 && (
+            <div className="space-y-4">
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-stone-400">
+                  Step 3 of 4
+                </p>
+                <h1 className="mt-1 font-mono text-xl font-medium">Documents</h1>
+                <p className="mt-1 text-xs text-stone-500">
+                  Select which records you have ready. You can upload more later. Private until you approve a request.
+                </p>
+              </div>
+              <div className="divide-y divide-[#eceae2] border-y border-[#e2e0d8]">
+                {STANDARD_DOC_CHECKLIST.map((item) => {
+                  const selected = agn.selectedDocs.includes(item.key)
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() =>
+                        setAgn((a) => ({
+                          ...a,
+                          selectedDocs: toggleArr(a.selectedDocs, item.key),
+                        }))
+                      }
+                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-xs transition hover:bg-[#faf9f6]"
+                    >
+                      <div>
+                        <p className="font-medium text-[#161816]">{item.title}</p>
+                        <p className="text-stone-400">{item.subtitle}</p>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 font-medium ${
+                          selected ? 'text-emerald-700' : 'text-stone-400'
+                        }`}
+                      >
+                        {selected ? <><Check className="h-3.5 w-3.5" /> Ready</> : 'Optional / Add later'}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              <button type="button" onClick={() => setStep(4)} className={theme.primary}>
+                Continue: job preferences
+              </button>
+            </div>
+          )}
+
+          {!isEmployer && step === 4 && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                onCompleteAgniveer(agn)
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-stone-400">
+                  Step 4 of 4
+                </p>
+                <h1 className="mt-1 font-mono text-xl font-medium">What are you looking for?</h1>
+              </div>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-md border border-[#d6d3c9] bg-[#faf9f6] px-4 py-3 text-sm font-medium">
+                Open to work
+                <input
+                  type="checkbox"
+                  checked={agn.openToWork}
+                  onChange={(e) => setAgn((a) => ({ ...a, openToWork: e.target.checked }))}
+                  className={`h-4 w-4 ${theme.checkbox}`}
+                />
+              </label>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium">Job role</label>
+                <input
+                  type="text"
+                  value={agn.jobRole}
+                  onChange={(e) => setAgn((a) => ({ ...a, jobRole: e.target.value }))}
+                  className={theme.input}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Preferred city</label>
+                  <select
+                    value={agn.preferredCity}
+                    onChange={(e) => setAgn((a) => ({ ...a, preferredCity: e.target.value }))}
+                    className={theme.input}
+                  >
+                    {CITY_OPTIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Second choice city</label>
+                  <select
+                    value={agn.secondCity}
+                    onChange={(e) => setAgn((a) => ({ ...a, secondCity: e.target.value }))}
+                    className={theme.input}
+                  >
+                    {CITY_OPTIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Minimum salary (₹/month)</label>
+                  <input
+                    type="number"
+                    value={agn.minSalary}
+                    onChange={(e) => setAgn((a) => ({ ...a, minSalary: e.target.value }))}
+                    className={theme.input}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Expected salary (₹/month)</label>
+                  <input
+                    type="number"
+                    value={agn.expectedSalary}
+                    onChange={(e) => setAgn((a) => ({ ...a, expectedSalary: e.target.value }))}
+                    className={theme.input}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-xs font-medium">Shift</p>
+                <div className="flex flex-wrap gap-2">
+                  {SHIFT_OPTIONS.map((sh) => (
+                    <button
+                      key={sh}
+                      type="button"
+                      onClick={() => setAgn((a) => ({ ...a, shifts: toggleArr(a.shifts, sh) }))}
+                      className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                        agn.shifts.includes(sh) ? theme.chipActive : theme.chipIdle
+                      }`}
+                    >
+                      {sh}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <p className="mb-1.5 text-xs font-medium">Duty hours</p>
+                  <div className="flex flex-wrap gap-2">
+                    {DUTY_HOUR_OPTIONS.map((dh) => (
+                      <button
+                        key={dh}
+                        type="button"
+                        onClick={() => setAgn((a) => ({ ...a, dutyHours: dh }))}
+                        className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                          agn.dutyHours === dh ? theme.chipActive : theme.chipIdle
+                        }`}
+                      >
+                        {dh}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="mb-1.5 text-xs font-medium">Weekly off</p>
+                  <div className="flex flex-wrap gap-2">
+                    {WEEKLY_OFF_OPTIONS.map((wo) => (
+                      <button
+                        key={wo}
+                        type="button"
+                        onClick={() => setAgn((a) => ({ ...a, weeklyOff: wo }))}
+                        className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                          agn.weeklyOff === wo ? theme.chipActive : theme.chipIdle
+                        }`}
+                      >
+                        {wo}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-xs font-medium">Facilities I need</p>
+                <div className="flex flex-wrap gap-2">
+                  {FACILITY_OPTIONS.map((fac) => (
+                    <button
+                      key={fac}
+                      type="button"
+                      onClick={() => setAgn((a) => ({ ...a, facilities: toggleArr(a.facilities, fac) }))}
+                      className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                        agn.facilities.includes(fac) ? theme.chipActive : theme.chipIdle
+                      }`}
+                    >
+                      {fac}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <p className="mb-1.5 text-xs font-medium">Job type</p>
+                  <div className="flex flex-wrap gap-2">
+                    {JOB_TYPE_OPTIONS.map((jt) => (
+                      <button
+                        key={jt}
+                        type="button"
+                        onClick={() => setAgn((a) => ({ ...a, jobTypes: toggleArr(a.jobTypes, jt) }))}
+                        className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                          agn.jobTypes.includes(jt) ? theme.chipActive : theme.chipIdle
+                        }`}
+                      >
+                        {jt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="mb-1.5 text-xs font-medium">Armed role</p>
+                  <div className="flex flex-wrap gap-2">
+                    {ARMED_ROLE_OPTIONS.map((ar) => (
+                      <button
+                        key={ar}
+                        type="button"
+                        onClick={() => setAgn((a) => ({ ...a, armedRole: ar }))}
+                        className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                          agn.armedRole === ar ? theme.chipActive : theme.chipIdle
+                        }`}
+                      >
+                        {ar}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex-1">
+                  <label className="mb-1 block text-xs font-medium">Can join from</label>
+                  <input
+                    type="text"
+                    value={agn.canJoinFrom}
+                    onChange={(e) => setAgn((a) => ({ ...a, canJoinFrom: e.target.value }))}
+                    placeholder="DD/MM/YYYY or Within 15 days"
+                    className={theme.input}
+                  />
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 pt-4 text-xs text-stone-700">
+                  <input
+                    type="checkbox"
+                    checked={agn.willingToRelocate}
+                    onChange={(e) => setAgn((a) => ({ ...a, willingToRelocate: e.target.checked }))}
+                    className={`h-4 w-4 ${theme.checkbox}`}
+                  />
+                  Willing to relocate
+                </label>
+              </div>
+
+              <button type="submit" className={theme.primary}>
+                Finish & open profile
+              </button>
+            </form>
+          )}
+
+          {/* COMPANY 3-STEP FLOW */}
+          {isEmployer && step === 1 && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                setStep(2)
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                  Step 1 of 3
+                </p>
+                <h1 className="mt-1 font-mono text-xl font-medium">Register your company</h1>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Company name</label>
+                <input
+                  required
+                  type="text"
+                  value={comp.name}
+                  onChange={(e) => setComp((c) => ({ ...c, name: e.target.value }))}
+                  placeholder="Registered name"
+                  className={theme.input}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Your name and role</label>
+                <input
+                  required
+                  type="text"
+                  value={comp.contactRole}
+                  onChange={(e) => setComp((c) => ({ ...c, contactRole: e.target.value }))}
+                  placeholder="HR manager"
+                  className={theme.input}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Work email</label>
+                  <input
+                    required
+                    type="email"
+                    value={comp.email}
+                    onChange={(e) => setComp((c) => ({ ...c, email: e.target.value }))}
+                    placeholder="name@company.com"
+                    className={theme.input}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Mobile number</label>
+                  <input
+                    required
+                    type="tel"
+                    value={comp.phone}
+                    onChange={(e) => setComp((c) => ({ ...c, phone: e.target.value }))}
+                    placeholder="10 digits"
+                    className={theme.input}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Password</label>
+                <input
+                  required
+                  type="password"
+                  minLength={8}
+                  value={comp.password}
+                  onChange={(e) => setComp((c) => ({ ...c, password: e.target.value }))}
+                  placeholder="At least 8 characters"
+                  className={theme.input}
+                />
+              </div>
+              <button type="submit" className={theme.primary}>
+                Register
+              </button>
+            </form>
+          )}
+
+          {isEmployer && step === 2 && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                setStep(3)
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                  Step 2 of 3
+                </p>
+                <h1 className="mt-1 font-mono text-xl font-medium">Company profile</h1>
+              </div>
+              <div className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
+                <span className="font-medium">Company logo</span>
+                <label className={`cursor-pointer ${theme.secondary}`}>
+                  Upload
+                  <input type="file" accept="image/*" className="hidden" />
+                </label>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">About the company</label>
+                <textarea
+                  rows={2}
+                  value={comp.about}
+                  onChange={(e) => setComp((c) => ({ ...c, about: e.target.value }))}
+                  placeholder="What you do"
+                  className={theme.input}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Office address</label>
+                <input
+                  type="text"
+                  value={comp.address}
+                  onChange={(e) => setComp((c) => ({ ...c, address: e.target.value }))}
+                  placeholder="City and state"
+                  className={theme.input}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium">CIN or firm registration</label>
+                  <input
+                    type="text"
+                    value={comp.cin}
+                    onChange={(e) => setComp((c) => ({ ...c, cin: e.target.value }))}
+                    placeholder="Registration number"
+                    className={theme.input}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">GSTIN</label>
+                  <input
+                    type="text"
+                    maxLength={15}
+                    value={comp.gstin}
+                    onChange={(e) => setComp((c) => ({ ...c, gstin: e.target.value.toUpperCase() }))}
+                    placeholder="15 characters"
+                    className={theme.input}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium">PSARA licence number</label>
+                  <input
+                    type="text"
+                    value={comp.psaraNumber}
+                    onChange={(e) => setComp((c) => ({ ...c, psaraNumber: e.target.value }))}
+                    placeholder="For security agencies"
+                    className={theme.input}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Licence valid until</label>
+                  <input
+                    type="date"
+                    value={comp.psaraValidUntil}
+                    onChange={(e) => setComp((c) => ({ ...c, psaraValidUntil: e.target.value }))}
+                    className={theme.input}
+                  />
+                </div>
+              </div>
+              <button type="submit" className={theme.primary}>
+                Save and add documents
+              </button>
+            </form>
+          )}
+
+          {isEmployer && step === 3 && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                onCompleteCompany(comp)
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                  Step 3 of 3
+                </p>
+                <h1 className="mt-1 font-mono text-xl font-medium">Company documents</h1>
+                <p className="mt-1 text-xs text-slate-500">
+                  We check these before you can see candidates.
+                </p>
+              </div>
+              <div className="divide-y divide-slate-200 border-y border-slate-200">
+                {COMPANY_DOC_CHECKLIST.map((doc) => {
+                  const uploaded = comp.docsStatus[doc.key] === 'Pending'
+                  return (
+                    <div
+                      key={doc.key}
+                      className="flex items-center justify-between gap-3 py-3 text-xs"
+                    >
+                      <span className="font-medium text-slate-900">{doc.title}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setComp((c) => ({
+                            ...c,
+                            docsStatus: { ...c.docsStatus, [doc.key]: 'Pending' },
+                          }))
+                        }
+                        className={uploaded ? 'font-medium text-emerald-700' : theme.secondary}
+                      >
+                        {uploaded ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Check className="h-3.5 w-3.5" /> Uploaded
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1">
+                            <Upload className="h-3 w-3" /> Upload
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+              <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-600">
+                <input
+                  required
+                  type="checkbox"
+                  checked={comp.acceptedFee}
+                  onChange={(e) => setComp((c) => ({ ...c, acceptedFee: e.target.checked }))}
+                  className={`mt-0.5 h-4 w-4 ${theme.checkbox}`}
+                />
+                I accept the hiring fee payable after a confirmed joining.
+              </label>
+              <button type="submit" className={theme.primary}>
+                Submit for checking
+              </button>
+            </form>
+          )}
+        </div>
+      </main>
+    </div>
+  )
+}

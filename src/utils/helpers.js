@@ -1,0 +1,147 @@
+export function maskIdentifier(value = '') {
+  const cleaned = String(value).replace(/\s+/g, '').trim()
+  if (!cleaned) return '••••'
+  if (cleaned.length <= 4) return '••••'
+  return `•••• ${cleaned.slice(-4)}`
+}
+
+export function formatDate(iso) {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+export function formatRelativeTime(iso) {
+  if (!iso) return ''
+  const now = Date.now()
+  const then = new Date(iso).getTime()
+  const diffSec = Math.round((now - then) / 1000)
+  if (diffSec < 60) return 'just now'
+  const diffMin = Math.round(diffSec / 60)
+  if (diffMin < 60) return `${diffMin}m ago`
+  const diffHr = Math.round(diffMin / 60)
+  if (diffHr < 24) return `${diffHr}h ago`
+  const diffDays = Math.round(diffHr / 24)
+  if (diffDays < 30) return `${diffDays}d ago`
+  return formatDate(iso)
+}
+
+export function generateId(prefix = 'id') {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+}
+
+export function getDaysUntil(iso) {
+  if (!iso) return null
+  const ms = new Date(iso).getTime() - Date.now()
+  return Math.ceil(ms / (1000 * 60 * 60 * 24))
+}
+
+export function computeExpiryDate(duration) {
+  const d = new Date()
+  if (duration === '7 days') {
+    d.setDate(d.getDate() + 7)
+    return d.toISOString().slice(0, 10)
+  }
+  if (duration === '30 days') {
+    d.setDate(d.getDate() + 30)
+    return d.toISOString().slice(0, 10)
+  }
+  if (duration === '90 days') {
+    d.setDate(d.getDate() + 90)
+    return d.toISOString().slice(0, 10)
+  }
+  if (duration === '1 year') {
+    d.setFullYear(d.getFullYear() + 1)
+    return d.toISOString().slice(0, 10)
+  }
+  return null
+}
+
+export function initials(name = '') {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('')
+}
+
+export const SERVICE_WINGS = ['Indian Army', 'Indian Navy', 'Indian Air Force']
+export const TENURE_OPTIONS = ['4 years', '6 years']
+export const MEDICAL_CATEGORIES = ['SHAPE-1', 'SHAPE-2', 'Fit (Civilian)']
+
+export const DOCUMENT_CATEGORIES = [
+  'From Service',
+  'Identity & Education',
+  'For Security Jobs',
+  'Clearance & Other Certificates',
+]
+
+export const STANDARD_DOC_CHECKLIST = [
+  { key: 'discharge', title: 'Discharge certificate', subtitle: 'Service records office', category: 'From Service', type: 'Service Record', required: true },
+  { key: 'skill', title: 'Agniveer skill certificate', subtitle: 'Skills from service', category: 'From Service', type: 'Skill Proficiency', required: true },
+  { key: 'class12_eq', title: 'Class 12 equivalence', subtitle: 'If issued to you', category: 'From Service', type: 'Education Equivalence', required: false },
+  { key: 'gov_id', title: 'Government ID (Aadhaar / PAN)', subtitle: 'Number hidden by default', category: 'Identity & Education', type: 'National ID', required: true },
+  { key: 'marksheet', title: 'Class 10 or 12 marksheet', subtitle: 'Education', category: 'Identity & Education', type: 'Education', required: true },
+  { key: 'police_ver', title: 'Police verification', subtitle: 'Character check', category: 'For Security Jobs', type: 'Verification', required: false },
+  { key: 'medical_fit', title: 'Medical fitness', subtitle: 'Recent certificate', category: 'For Security Jobs', type: 'Medical Record', required: false },
+  { key: 'psara_train', title: 'Security training (PSARA)', subtitle: 'PSARA course, if required', category: 'For Security Jobs', type: 'Training', required: false },
+  { key: 'driving_lic', title: 'Driving licence', subtitle: 'For driver roles', category: 'For Security Jobs', type: 'License', required: false },
+  { key: 'arms_lic', title: 'Arms licence', subtitle: 'For armed guard roles', category: 'For Security Jobs', type: 'License', required: false },
+  { key: 'pcc', title: 'Police clearance certificate', subtitle: 'Government issued', category: 'Clearance & Other Certificates', type: 'Clearance', required: false },
+  { key: 'other_cert', title: 'Other certificates', subtitle: 'NCC, sports, courses', category: 'Clearance & Other Certificates', type: 'Certificate', required: false },
+]
+
+export const COMPANY_DOC_CHECKLIST = [
+  { key: 'reg_cert', title: 'Registration certificate' },
+  { key: 'gst_cert', title: 'GST certificate' },
+  { key: 'psara_lic', title: 'PSARA licence' },
+  { key: 'pan_company', title: 'PAN of company' },
+  { key: 'epf_reg', title: 'EPF registration' },
+  { key: 'esic_reg', title: 'ESIC registration' },
+]
+
+export const SHIFT_OPTIONS = ['Day', 'Night', 'Rotating']
+export const DUTY_HOUR_OPTIONS = ['8 hours', '12 hours']
+export const WEEKLY_OFF_OPTIONS = ['1 a week', '2 a week', 'Rotating']
+export const FACILITY_OPTIONS = ['Accommodation', 'Food', 'Transport', 'Uniform', 'PF', 'ESIC', 'Insurance']
+export const JOB_TYPE_OPTIONS = ['Permanent', 'Contract', 'Part time']
+export const ARMED_ROLE_OPTIONS = ['Unarmed', 'Armed, licence needed']
+export const CITY_OPTIONS = ['Chandigarh', 'Delhi', 'Jaipur', 'Gurugram', 'Mumbai', 'Pune', 'Bengaluru', 'Hyderabad', 'Noida', 'Mohali', 'Indore', 'Lucknow', 'Kochi']
+export const REPORT_REASONS = [
+  'Asked me for money',
+  'Fake job or company',
+  'Wrong salary or location',
+  'Misbehaviour',
+]
+export const HIRING_STAGES = ['Applied', 'Request sent', 'Documents shared', 'Interview', 'Offer accepted', 'Joined', 'Closed']
+
+export const HABIT_CATEGORIES = ['Discipline', 'Fitness', 'Safety', 'Communication', 'Learning']
+export const HABIT_FREQUENCIES = ['Daily', 'Weekly', 'Always']
+export const ABILITY_CATEGORIES = ['Operations', 'Technical', 'Security', 'Leadership', 'Languages']
+export const ABILITY_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Expert']
+export const ACCESS_DURATIONS = ['7 days', '30 days', '90 days', '1 year', 'Until revoked']
+
+export const STATUS_DOT = {
+  Verified: 'bg-emerald-700',
+  Approved: 'bg-emerald-700',
+  Joined: 'bg-emerald-700',
+  'Offer accepted': 'bg-emerald-700',
+  Interview: 'bg-blue-700',
+  Pending: 'bg-amber-600',
+  'In review': 'bg-amber-600',
+  'Expiring Soon': 'bg-amber-700',
+  Applied: 'bg-amber-600',
+  'Request sent': 'bg-amber-600',
+  'Documents shared': 'bg-emerald-700',
+  Declined: 'bg-stone-400',
+  Rejected: 'bg-red-700',
+  Revoked: 'bg-red-700',
+  Closed: 'bg-stone-400',
+  Cancelled: 'bg-stone-400',
+}
