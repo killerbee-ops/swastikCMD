@@ -14,9 +14,11 @@ export default function AdminApprovalsView({ state, actions, onBack }) {
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-5">
           <div className="flex items-center gap-3">
             <button type="button" onClick={onBack} className="flex items-center gap-2.5">
-              <span className="flex h-6 w-6 items-center justify-center rounded-[3px] bg-[#2d3a2e] text-[10px] font-bold text-[#f6f5f1]">
-                SC
-              </span>
+              <img
+                src="/logo.png"
+                alt="SWASTIK CMD"
+                className="h-9 w-9 shrink-0 rounded-full object-contain"
+              />
               <span className="text-sm font-semibold tracking-[0.04em]">SWASTIK CMD</span>
             </button>
             <span className="rounded-[3px] border border-[#d6d3c9] bg-[#f6f5f1] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#2d3a2e]">

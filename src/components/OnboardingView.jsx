@@ -117,9 +117,11 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-4 px-5">
           <div className="flex items-center gap-3">
             <button type="button" onClick={onBack} className="flex items-center gap-2.5">
-              <span className={`flex h-6 w-6 items-center justify-center rounded-[3px] text-[10px] font-bold ${theme.logo}`}>
-                SC
-              </span>
+              <img
+                src="/logo.png"
+                alt="SWASTIK CMD"
+                className="h-9 w-9 shrink-0 rounded-full object-contain"
+              />
               <span className="text-sm font-semibold tracking-[0.04em]">SWASTIK CMD</span>
             </button>
             <span className={`hidden rounded-[3px] border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider sm:inline-block ${theme.badge}`}>

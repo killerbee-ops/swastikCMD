@@ -20,9 +20,11 @@ export default function PortalLanding({
       <header className="border-b border-[#e2e0d8] bg-white">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-5">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-6 w-6 items-center justify-center rounded-[3px] bg-[#2d3a2e] text-[10px] font-bold tracking-tight text-[#f6f5f1]">
-              SC
-            </span>
+            <img
+              src="/logo.png"
+              alt="SWASTIK CMD"
+              className="h-9 w-9 shrink-0 rounded-full object-contain"
+            />
             <span className="text-sm font-semibold tracking-[0.04em] text-[#161816]">
               SWASTIK CMD
             </span>

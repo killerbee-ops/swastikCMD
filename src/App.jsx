@@ -296,9 +296,11 @@ export default function App() {
                 className="flex items-center gap-2.5 text-left"
                 title="Back to portal selection"
               >
-                <span className="flex h-6 w-6 items-center justify-center rounded-[3px] bg-[#2d3a2e] text-[10px] font-bold tracking-tight text-[#f6f5f1]">
-                  SC
-                </span>
+                <img
+                  src="/logo.png"
+                  alt="SWASTIK CMD"
+                  className="h-9 w-9 shrink-0 rounded-full object-contain"
+                />
                 <span className="text-sm font-semibold tracking-[0.04em] text-[#161816]">
                   SWASTIK CMD
                 </span>
@@ -444,9 +446,11 @@ export default function App() {
               className="flex items-center gap-2.5 text-left"
               title="Back to portal selection"
             >
-              <span className="flex h-6 w-6 items-center justify-center rounded-[3px] bg-white text-[10px] font-bold tracking-tight text-[#1f262c]">
-                SC
-              </span>
+              <img
+                src="/logo.png"
+                alt="SWASTIK CMD"
+                className="h-9 w-9 shrink-0 rounded-full object-contain"
+              />
               <span className="text-sm font-semibold tracking-[0.04em] text-white">
                 SWASTIK CMD
               </span>

@@ -127,11 +127,11 @@ export default function LoginView({
               className="flex items-center gap-2.5 text-left"
               title="Back to portal selection"
             >
-              <span
-                className={`flex h-6 w-6 items-center justify-center rounded-[3px] text-[10px] font-bold tracking-tight ${theme.logoBox}`}
-              >
-                SC
-              </span>
+              <img
+                src="/logo.png"
+                alt="SWASTIK CMD"
+                className="h-9 w-9 shrink-0 rounded-full object-contain"
+              />
               <span className={`text-sm font-semibold tracking-[0.04em] ${theme.brandText}`}>
                 SWASTIK CMD
               </span>
