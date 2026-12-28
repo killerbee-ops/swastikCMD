@@ -710,7 +710,7 @@ export function useAppState() {
     } catch {
       // Ignore
     }
-    notify('Local demo account cleared and reset', 'info')
+    notify('Account deleted and records cleared', 'info')
   }, [notify])
 
   const resetDemoData = useCallback(() => {
@@ -721,7 +721,7 @@ export function useAppState() {
     } catch {
       // Ignore
     }
-    notify('Demo data restored to default', 'info')
+    notify('Records restored', 'info')
   }, [notify])
 
   return {

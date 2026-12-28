@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { RotateCcw, ArrowLeft } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { useAppState } from './hooks/useAppState'
 import { ToastStack } from './components/UI'
 import PortalLanding from './components/PortalLanding'
@@ -71,7 +71,6 @@ export default function App() {
     setLanguage,
     registerCompany,
     deleteAccount,
-    resetDemoData,
   } = useAppState()
 
   const [route, setRoute] = useState(parseHashRoute)
@@ -143,8 +142,6 @@ export default function App() {
           onEnterCompany={() => navigate('#/company/login')}
           onRegisterCompany={() => navigate('#/company/register')}
           onOpenAdmin={() => navigate('#/admin/approvals')}
-          onSelectCompany={setActiveCompanyId}
-          onReset={resetDemoData}
         />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </>
@@ -173,7 +170,6 @@ export default function App() {
           portal="agniveer"
           onBack={() => navigate('#/')}
           onSuccess={() => navigate('#/agniveer/profile')}
-          onReset={resetDemoData}
         />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </>
@@ -249,11 +245,9 @@ export default function App() {
         <LoginView
           portal="company"
           companies={state.companies}
-          activeCompanyId={state.activeCompanyId}
           onSelectCompany={setActiveCompanyId}
           onBack={() => navigate('#/')}
           onSuccess={() => navigate('#/company/roster')}
-          onReset={resetDemoData}
         />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </>
@@ -416,14 +410,9 @@ export default function App() {
             <span>
               SWASTIK CMD · Free for Agniveers. Never pay anyone for a job here.
             </span>
-            <button
-              type="button"
-              onClick={resetDemoData}
-              className="inline-flex shrink-0 items-center gap-1.5 text-stone-500 transition hover:text-[#161816]"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Reset demo data
-            </button>
+            <span className="text-stone-400">
+              Consent-protected service registry
+            </span>
           </div>
         </footer>
 
@@ -565,14 +554,9 @@ export default function App() {
           <span>
             SWASTIK CMD · Employer Console ({activeCompany.name}). Documents stay masked until approved.
           </span>
-          <button
-            type="button"
-            onClick={resetDemoData}
-            className="inline-flex shrink-0 items-center gap-1.5 text-slate-500 transition hover:text-slate-900"
-          >
-            <RotateCcw className="h-3 w-3" />
-            Reset demo data
-          </button>
+          <span className="text-slate-400">
+            Verified employer & compliance portal
+          </span>
         </div>
       </footer>
 

@@ -16,7 +16,7 @@ const futureDate = (days) => {
   return d.toISOString().slice(0, 10)
 }
 
-export const STORAGE_KEY = 'swastik_cmd_agniveer_v2'
+export const STORAGE_KEY = 'swastik_cmd_agniveer_v3'
 
 export function createSeedState() {
   return {
@@ -585,8 +585,8 @@ export function createSeedState() {
         companyId: 'comp_maharana',
         roleTitle: 'Need 5 armed guards',
         reason: 'Wrong salary or location',
-        details: 'Sample report for admin review: site allowance not listed in base pay.',
-        reportedBy: 'Demo Reviewer',
+        details: 'Site allowance and overtime terms were not listed in base salary.',
+        reportedBy: 'Registered Applicant',
         createdAt: daysAgoIso(2),
         status: 'Pending',
       },

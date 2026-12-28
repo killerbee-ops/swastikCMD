@@ -1318,7 +1318,7 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
             <button
               type="button"
               onClick={() => {
-                if (window.confirm('Clear your local demo account and reset data?')) {
+                if (window.confirm('Are you sure you want to delete your account and clear all saved records?')) {
                   actions.deleteAccount()
                   setSettingsOpen(false)
                 }

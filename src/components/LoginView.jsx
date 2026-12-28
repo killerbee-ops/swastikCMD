@@ -1,27 +1,14 @@
 import React, { useState } from 'react'
-import { ArrowLeft, Image as ImageIcon, Eye, EyeOff, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, ShieldCheck, Lock, FileCheck2 } from 'lucide-react'
 
 export default function LoginView({
   portal, // 'agniveer' | 'company'
   companies = [],
-  activeCompanyId,
   onSelectCompany,
   onBack,
   onSuccess,
-  onReset,
 }) {
   const isEmployer = portal === 'company'
-  const demoCreds = isEmployer
-    ? {
-        identifier: companies.find((c) => c.id === activeCompanyId)?.contactEmail || 'hiring@bharatfreight.in',
-        password: 'demo-employer-2026',
-        otp: '123456',
-      }
-    : {
-        identifier: '9829000412',
-        password: 'demo-agniveer-2026',
-        otp: '123456',
-      }
 
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
@@ -30,27 +17,31 @@ export default function LoginView({
   const [otpSent, setOtpSent] = useState(false)
   const [otp, setOtp] = useState('')
 
-  const fillDemo = () => {
-    setIdentifier(demoCreds.identifier)
-    if (mode === 'otp') {
-      setOtpSent(true)
-      setOtp(demoCreds.otp)
-    } else {
-      setPassword(demoCreds.password)
-    }
+  const matchCompanyByIdentifier = (value) => {
+    if (!isEmployer || !onSelectCompany) return
+    const q = value.trim().toLowerCase()
+    const match = companies.find(
+      (c) => c.contactEmail?.toLowerCase() === q || c.name.toLowerCase().includes(q),
+    )
+    if (match) onSelectCompany(match.id)
   }
 
   const handlePasswordSubmit = (e) => {
     e.preventDefault()
+    if (!identifier.trim() || !password) return
+    matchCompanyByIdentifier(identifier)
     onSuccess(identifier.trim())
   }
 
   const handleOtpSubmit = (e) => {
     e.preventDefault()
+    if (!identifier.trim()) return
     if (!otpSent) {
       setOtpSent(true)
       return
     }
+    if (otp.length < 4) return
+    matchCompanyByIdentifier(identifier)
     onSuccess(identifier.trim())
   }
 
@@ -60,7 +51,6 @@ export default function LoginView({
     setOtp('')
   }
 
-  // Theme tokens strictly matching the existing website themes
   const theme = isEmployer
     ? {
         pageBg: 'bg-[#f3f5f7] text-slate-900',
@@ -70,8 +60,9 @@ export default function LoginView({
         portalBadge: 'border-slate-600 bg-slate-800 text-slate-300',
         backText: 'text-slate-600 hover:text-slate-950',
         cardBorder: 'border-slate-200 bg-white',
-        photoBg: 'bg-[#eaedf0] border-slate-200 text-slate-500',
-        photoSubtle: 'text-slate-400',
+        panelBg: 'bg-[#1f262c] text-slate-100',
+        panelSub: 'text-slate-400',
+        panelRule: 'border-slate-700/80',
         heading: 'text-slate-950',
         label: 'text-slate-700',
         input:
@@ -81,10 +72,16 @@ export default function LoginView({
         secondaryBtn:
           'w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50',
         footer: 'border-slate-200 bg-white text-slate-500',
-        footerBtn: 'text-slate-500 hover:text-slate-900',
         portalLabel: 'Employer Console',
-        photoLabel: 'Add photo: Operations & hiring facility',
-        photoCaption: 'Verified employers · 4 & 6 year ex-Agniveer intake',
+        panelTag: 'EMPLOYER ACCESS',
+        panelTitle: 'Verified ex-Agniveer hiring console',
+        panelDesc:
+          'Access candidate service profiles, filter by wing and 4 or 6 year tenure, and request consent-gated verification.',
+        points: [
+          { icon: ShieldCheck, text: 'PSARA, GSTIN & CIN verified employer registry' },
+          { icon: Lock, text: 'Masked IDs — opened only on candidate approval' },
+          { icon: FileCheck2, text: 'Structured hiring pipeline & confirmed joining' },
+        ],
       }
     : {
         pageBg: 'bg-[#f6f5f1] text-[#161816]',
@@ -94,8 +91,9 @@ export default function LoginView({
         portalBadge: 'border-[#d6d3c9] bg-[#f6f5f1] text-[#2d3a2e]',
         backText: 'text-stone-600 hover:text-[#161816]',
         cardBorder: 'border-[#e2e0d8] bg-white',
-        photoBg: 'bg-[#eceae2] border-[#dcd9cf] text-stone-500',
-        photoSubtle: 'text-stone-400',
+        panelBg: 'bg-[#2d3a2e] text-[#f6f5f1]',
+        panelSub: 'text-stone-300',
+        panelRule: 'border-white/15',
         heading: 'text-[#161816]',
         label: 'text-stone-700',
         input:
@@ -105,10 +103,16 @@ export default function LoginView({
         secondaryBtn:
           'w-full rounded-md border border-[#d8d5cc] bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:border-stone-400 hover:bg-stone-50',
         footer: 'border-[#e2e0d8] bg-white text-stone-500',
-        footerBtn: 'text-stone-500 hover:text-[#161816]',
         portalLabel: 'Agniveer Portal',
-        photoLabel: 'Add photo: Army training ground',
-        photoCaption: 'Ex-Agniveer registry · 4 & 6 year service tenure',
+        panelTag: 'EX-AGNIVEER ACCESS',
+        panelTitle: 'Your service record, skills & transition hub',
+        panelDesc:
+          'Keep your 4 or 6 year discharge documents, personal habits, and abilities verified and ready for trusted employers.',
+        points: [
+          { icon: ShieldCheck, text: '100% free for ex-Agniveers across all wings' },
+          { icon: Lock, text: 'Aadhaar, PAN & DOB stay masked until you approve' },
+          { icon: FileCheck2, text: 'Time-bound employer access — revoke anytime' },
+        ],
       }
 
   return (
@@ -158,27 +162,32 @@ export default function LoginView({
       <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-5 py-10 sm:py-14">
         <div className={`w-full overflow-hidden rounded-md border ${theme.cardBorder}`}>
           <div className="grid grid-cols-1 md:grid-cols-12">
-            {/* Photo / Visual Slot (mirrors reference screen's clean curved placeholder) */}
+            {/* Architectural Theme Panel */}
             <div className="flex flex-col justify-between p-6 pb-0 sm:p-8 md:col-span-6 md:border-r md:border-inherit md:pb-8">
-              <button
-                type="button"
-                onClick={onBack}
-                className={`mb-5 inline-flex w-fit items-center gap-1.5 text-xs font-medium transition md:hidden ${theme.backText}`}
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Back
-              </button>
-
               <div
-                className={`flex aspect-[16/10] w-full flex-col items-center justify-center gap-2.5 rounded-xl rounded-br-[44px] border px-6 text-center md:aspect-[4/3] ${theme.photoBg}`}
+                className={`flex h-full flex-col justify-between rounded-xl rounded-br-[44px] p-6 sm:p-8 ${theme.panelBg}`}
               >
-                <ImageIcon className={`h-6 w-6 ${theme.photoSubtle}`} />
-                <p className="text-xs font-medium">{theme.photoLabel}</p>
-              </div>
+                <div>
+                  <p className={`font-mono text-[10px] uppercase tracking-widest ${theme.panelSub}`}>
+                    {theme.panelTag}
+                  </p>
+                  <h2 className="mt-2.5 text-lg font-semibold leading-snug sm:text-xl">
+                    {theme.panelTitle}
+                  </h2>
+                  <p className={`mt-2 text-xs leading-relaxed ${theme.panelSub}`}>
+                    {theme.panelDesc}
+                  </p>
+                </div>
 
-              <p className={`mt-4 hidden font-mono text-[11px] md:block ${theme.photoSubtle}`}>
-                {theme.photoCaption}
-              </p>
+                <ul className={`mt-8 space-y-3 border-t pt-5 text-xs ${theme.panelRule}`}>
+                  {theme.points.map(({ icon: Icon, text }) => (
+                    <li key={text} className="flex items-start gap-2.5">
+                      <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-80" />
+                      <span className="leading-relaxed opacity-95">{text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
 
             {/* Clean Login Form */}
@@ -186,7 +195,7 @@ export default function LoginView({
               <button
                 type="button"
                 onClick={() => (mode === 'otp' ? switchMode('password') : onBack())}
-                className={`mb-5 hidden w-fit items-center gap-1.5 text-xs font-medium transition md:inline-flex ${theme.backText}`}
+                className={`mb-5 inline-flex w-fit items-center gap-1.5 text-xs font-medium transition ${theme.backText}`}
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 {mode === 'otp' ? 'Back to password' : 'Back'}
@@ -198,43 +207,21 @@ export default function LoginView({
 
               {mode === 'password' ? (
                 <form onSubmit={handlePasswordSubmit} className="mt-6 space-y-4">
-                  {isEmployer && companies.length > 0 && (
-                    <div>
-                      <label
-                        htmlFor="login-company"
-                        className={`mb-1.5 block text-xs font-medium ${theme.label}`}
-                      >
-                        Registered company
-                      </label>
-                      <select
-                        id="login-company"
-                        value={activeCompanyId}
-                        onChange={(e) => onSelectCompany?.(e.target.value)}
-                        className={theme.input}
-                      >
-                        {companies.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
                   <div>
                     <label
                       htmlFor="login-identifier"
                       className={`mb-1.5 block text-xs font-medium ${theme.label}`}
                     >
-                      Mobile number or email
+                      {isEmployer ? 'Work email or mobile number' : 'Mobile number or email'}
                     </label>
                     <input
+                      required
                       id="login-identifier"
                       type="text"
                       autoComplete="username"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="Your registered one"
+                      placeholder="Enter registered mobile or email"
                       className={theme.input}
                     />
                   </div>
@@ -248,19 +235,20 @@ export default function LoginView({
                     </label>
                     <div className="relative">
                       <input
+                        required
                         id="login-password"
                         type={showPassword ? 'text' : 'password'}
                         autoComplete="current-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Your password"
+                        placeholder="Enter password"
                         className={`${theme.input} pr-10`}
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((v) => !v)}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className={`absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 transition ${theme.photoSubtle} hover:opacity-80`}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-stone-400 transition hover:text-stone-700"
                       >
                         {showPassword ? (
                           <EyeOff className="h-4 w-4" />
@@ -283,19 +271,6 @@ export default function LoginView({
                       Forgot password? Get an OTP
                     </button>
                   </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-inherit pt-3 text-[11px] opacity-75">
-                    <span className="font-mono">
-                      Demo: {demoCreds.identifier} / {demoCreds.password}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={fillDemo}
-                      className="font-medium underline underline-offset-4 hover:opacity-100"
-                    >
-                      Fill demo
-                    </button>
-                  </div>
                 </form>
               ) : (
                 <form onSubmit={handleOtpSubmit} className="mt-6 space-y-4">
@@ -307,11 +282,12 @@ export default function LoginView({
                       Mobile number or email
                     </label>
                     <input
+                      required
                       id="otp-identifier"
                       type="text"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="Your registered one"
+                      placeholder="Enter registered mobile or email"
                       className={theme.input}
                     />
                   </div>
@@ -325,6 +301,7 @@ export default function LoginView({
                         6-digit OTP
                       </label>
                       <input
+                        required
                         id="otp-code"
                         type="text"
                         inputMode="numeric"
@@ -332,7 +309,7 @@ export default function LoginView({
                         autoFocus
                         value={otp}
                         onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        placeholder="Enter OTP"
+                        placeholder="Enter 6-digit OTP"
                         className={`${theme.input} font-mono tracking-widest`}
                       />
                     </div>
@@ -360,17 +337,10 @@ export default function LoginView({
       {/* Quiet Footer */}
       <footer className={`border-t ${theme.footer}`}>
         <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-2 px-5 py-4 text-xs sm:flex-row sm:items-center">
-          <span>
-            SWASTIK CMD · {theme.portalLabel} login interface.
+          <span>SWASTIK CMD · {theme.portalLabel}</span>
+          <span className="text-[11px] opacity-80">
+            Consent-gated identity & credential verification
           </span>
-          <button
-            type="button"
-            onClick={onReset}
-            className={`inline-flex shrink-0 items-center gap-1.5 transition ${theme.footerBtn}`}
-          >
-            <RotateCcw className="h-3 w-3" />
-            Reset demo data
-          </button>
         </div>
       </footer>
     </div>

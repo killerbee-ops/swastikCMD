@@ -411,7 +411,7 @@ export default function DocumentsView({ state, actions, onNavigate }) {
             <label className="flex cursor-pointer items-center justify-between rounded-md border border-dashed border-stone-300 px-3 py-2.5 text-xs text-stone-600 hover:border-[#2d3a2e]">
               <span className="inline-flex items-center gap-2 truncate">
                 <Upload className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-                {form.fileName || 'Attach PDF or image (local demo only)'}
+                {form.fileName || 'Attach PDF or image (max 10 MB)'}
               </span>
               <input
                 type="file"
