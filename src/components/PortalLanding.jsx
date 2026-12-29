@@ -2,18 +2,12 @@ import React from 'react'
 import { ArrowRight } from 'lucide-react'
 
 export default function PortalLanding({
-  state,
   onEnterAgniveer,
   onRegisterAgniveer,
   onEnterCompany,
   onRegisterCompany,
   onOpenAdmin,
 }) {
-  const { adminQueue = [], reports = [] } = state
-  const pendingAdmin =
-    adminQueue.filter((a) => a.status === 'Pending').length +
-    reports.filter((r) => r.status === 'Pending').length
-
   return (
     <div className="flex min-h-screen flex-col bg-[#f6f5f1] text-[#161816]">
       {/* Slim Header */}
@@ -133,14 +127,30 @@ export default function PortalLanding({
       {/* Quiet Footer */}
       <footer className="border-t border-[#e2e0d8] bg-white">
         <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-2 px-5 py-4 text-xs text-stone-500 sm:flex-row sm:items-center">
-          <span>SWASTIK CMD · Verified Ex-Agniveer Transition & Employer Registry</span>
-          <button
-            type="button"
-            onClick={onOpenAdmin}
-            className="text-stone-500 transition hover:text-[#161816]"
-          >
-            Verification & Approvals{pendingAdmin > 0 ? ` (${pendingAdmin})` : ''}
-          </button>
+          <span>
+            SWASTIK CMD · Independent platform (not affiliated with MoD / Armed Forces)
+          </span>
+          <div className="flex flex-wrap items-center gap-4">
+            <a href="#/legal/privacy" className="text-stone-500 transition hover:text-[#161816]">
+              Privacy & DPDP
+            </a>
+            <a href="#/legal/terms" className="text-stone-500 transition hover:text-[#161816]">
+              Terms & OpSec
+            </a>
+            <a href="#/legal/employer" className="text-stone-500 transition hover:text-[#161816]">
+              Employer Rules
+            </a>
+            <a href="#/legal/grievance" className="text-stone-500 transition hover:text-[#161816]">
+              Grievance Officer
+            </a>
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="text-stone-500 transition hover:text-[#161816]"
+            >
+              Verification & Approvals
+            </button>
+          </div>
         </div>
       </footer>
     </div>

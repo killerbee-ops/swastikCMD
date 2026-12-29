@@ -2,13 +2,15 @@ import React, { useState } from 'react'
 import { ArrowLeft, Eye, EyeOff, ShieldCheck, Lock, FileCheck2 } from 'lucide-react'
 
 export default function LoginView({
-  portal, // 'agniveer' | 'company'
-  companies = [],
-  onSelectCompany,
+  portal, // 'agniveer' | 'company' | 'admin'
   onBack,
+  onLogin,
+  onRequestOtp,
+  onVerifyOtp,
   onSuccess,
 }) {
   const isEmployer = portal === 'company'
+  const isAdmin = portal === 'admin'
 
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
@@ -16,46 +18,62 @@ export default function LoginView({
   const [mode, setMode] = useState('password') // 'password' | 'otp'
   const [otpSent, setOtpSent] = useState(false)
   const [otp, setOtp] = useState('')
+  const [otpNotice, setOtpNotice] = useState('')
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  const matchCompanyByIdentifier = (value) => {
-    if (!isEmployer || !onSelectCompany) return
-    const q = value.trim().toLowerCase()
-    const match = companies.find(
-      (c) => c.contactEmail?.toLowerCase() === q || c.name.toLowerCase().includes(q),
-    )
-    if (match) onSelectCompany(match.id)
-  }
-
-  const handlePasswordSubmit = (e) => {
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault()
     if (!identifier.trim() || !password) return
-    matchCompanyByIdentifier(identifier)
-    onSuccess(identifier.trim())
+    setError('')
+    setSubmitting(true)
+    try {
+      await onLogin({ identifier: identifier.trim(), password, portal })
+      onSuccess()
+    } catch (err) {
+      setError(err.message || 'Sign-in failed')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  const handleOtpSubmit = (e) => {
+  const handleOtpSubmit = async (e) => {
     e.preventDefault()
     if (!identifier.trim()) return
-    if (!otpSent) {
-      setOtpSent(true)
-      return
+    setError('')
+    setSubmitting(true)
+    try {
+      if (!otpSent) {
+        const res = await onRequestOtp({ identifier: identifier.trim(), portal })
+        setOtpSent(true)
+        setOtpNotice(
+          res?.otpPreview
+            ? `OTP sent (verification code: ${res.otpPreview})`
+            : 'A 6-digit OTP has been sent to your registered mobile/email.',
+        )
+      } else {
+        await onVerifyOtp({ identifier: identifier.trim(), otp: otp.trim(), portal })
+        onSuccess()
+      }
+    } catch (err) {
+      setError(err.message || 'OTP verification failed')
+    } finally {
+      setSubmitting(false)
     }
-    if (otp.length < 4) return
-    matchCompanyByIdentifier(identifier)
-    onSuccess(identifier.trim())
   }
 
   const switchMode = (nextMode) => {
     setMode(nextMode)
     setOtpSent(false)
     setOtp('')
+    setOtpNotice('')
+    setError('')
   }
 
   const theme = isEmployer
     ? {
         pageBg: 'bg-[#f3f5f7] text-slate-900',
         headerBg: 'bg-[#1f262c] text-white',
-        logoBox: 'bg-white text-[#1f262c]',
         brandText: 'text-white',
         portalBadge: 'border-slate-600 bg-slate-800 text-slate-300',
         backText: 'text-slate-600 hover:text-slate-950',
@@ -68,11 +86,12 @@ export default function LoginView({
         input:
           'w-full rounded-md border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1f262c] focus:outline-none',
         primaryBtn:
-          'w-full rounded-md bg-[#1f262c] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#14191e]',
+          'w-full rounded-md bg-[#1f262c] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#14191e] disabled:opacity-50',
         secondaryBtn:
           'w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50',
         footer: 'border-slate-200 bg-white text-slate-500',
         portalLabel: 'Employer Console',
+        idLabel: 'Work email or mobile number',
         panelTag: 'EMPLOYER ACCESS',
         panelTitle: 'Verified ex-Agniveer hiring console',
         panelDesc:
@@ -86,7 +105,6 @@ export default function LoginView({
     : {
         pageBg: 'bg-[#f6f5f1] text-[#161816]',
         headerBg: 'border-b border-[#e2e0d8] bg-white text-[#161816]',
-        logoBox: 'bg-[#2d3a2e] text-[#f6f5f1]',
         brandText: 'text-[#161816]',
         portalBadge: 'border-[#d6d3c9] bg-[#f6f5f1] text-[#2d3a2e]',
         backText: 'text-stone-600 hover:text-[#161816]',
@@ -99,25 +117,34 @@ export default function LoginView({
         input:
           'w-full rounded-md border border-[#d8d5cc] bg-white px-3.5 py-2.5 text-sm text-[#161816] placeholder:text-stone-400 focus:border-[#2d3a2e] focus:outline-none',
         primaryBtn:
-          'w-full rounded-md bg-[#2d3a2e] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#222c23]',
+          'w-full rounded-md bg-[#2d3a2e] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#222c23] disabled:opacity-50',
         secondaryBtn:
           'w-full rounded-md border border-[#d8d5cc] bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:border-stone-400 hover:bg-stone-50',
         footer: 'border-[#e2e0d8] bg-white text-stone-500',
-        portalLabel: 'Agniveer Portal',
-        panelTag: 'EX-AGNIVEER ACCESS',
-        panelTitle: 'Your service record, skills & transition hub',
-        panelDesc:
-          'Keep your 4 or 6 year discharge documents, personal habits, and abilities verified and ready for trusted employers.',
-        points: [
-          { icon: ShieldCheck, text: '100% free for ex-Agniveers across all wings' },
-          { icon: Lock, text: 'Aadhaar, PAN & DOB stay masked until you approve' },
-          { icon: FileCheck2, text: 'Time-bound employer access — revoke anytime' },
-        ],
+        portalLabel: isAdmin ? 'Verification Desk' : 'Agniveer Portal',
+        idLabel: isAdmin ? 'Admin email or mobile' : 'Mobile number or email',
+        panelTag: isAdmin ? 'VERIFICATION OFFICER' : 'EX-AGNIVEER ACCESS',
+        panelTitle: isAdmin
+          ? 'Document & employer verification desk'
+          : 'Your service record, skills & transition hub',
+        panelDesc: isAdmin
+          ? 'Confirm Agniveer discharge and skill records, verify employer PSARA/GSTIN filings, and moderate reported job posts.'
+          : 'Keep your 4 or 6 year discharge documents, personal habits, and abilities verified and ready for trusted employers.',
+        points: isAdmin
+          ? [
+              { icon: ShieldCheck, text: 'Confirm authenticity of service & exit records' },
+              { icon: Lock, text: 'Verify employer CIN, GSTIN & PSARA compliance' },
+              { icon: FileCheck2, text: 'Review and resolve flagged job listings' },
+            ]
+          : [
+              { icon: ShieldCheck, text: '100% free for ex-Agniveers across all wings' },
+              { icon: Lock, text: 'Aadhaar, PAN & DOB stay masked until you approve' },
+              { icon: FileCheck2, text: 'Time-bound employer access — revoke anytime' },
+            ],
       }
 
   return (
     <div className={`flex min-h-screen flex-col ${theme.pageBg}`}>
-      {/* Slim Header Matching Portal Theme */}
       <header className={`sticky top-0 z-30 ${theme.headerBg}`}>
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-5">
           <div className="flex items-center gap-3">
@@ -158,7 +185,6 @@ export default function LoginView({
         </div>
       </header>
 
-      {/* Main Website-Proportioned Login Layout */}
       <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-5 py-10 sm:py-14">
         <div className={`w-full overflow-hidden rounded-md border ${theme.cardBorder}`}>
           <div className="grid grid-cols-1 md:grid-cols-12">
@@ -205,6 +231,18 @@ export default function LoginView({
                 {mode === 'password' ? 'Log in' : 'Get an OTP'}
               </h1>
 
+              {error && (
+                <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                  {error}
+                </div>
+              )}
+
+              {otpNotice && (
+                <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                  {otpNotice}
+                </div>
+              )}
+
               {mode === 'password' ? (
                 <form onSubmit={handlePasswordSubmit} className="mt-6 space-y-4">
                   <div>
@@ -212,7 +250,7 @@ export default function LoginView({
                       htmlFor="login-identifier"
                       className={`mb-1.5 block text-xs font-medium ${theme.label}`}
                     >
-                      {isEmployer ? 'Work email or mobile number' : 'Mobile number or email'}
+                      {theme.idLabel}
                     </label>
                     <input
                       required
@@ -260,8 +298,8 @@ export default function LoginView({
                   </div>
 
                   <div className="space-y-2.5 pt-2">
-                    <button type="submit" className={theme.primaryBtn}>
-                      Log in
+                    <button type="submit" disabled={submitting} className={theme.primaryBtn}>
+                      {submitting ? 'Signing in...' : 'Log in'}
                     </button>
                     <button
                       type="button"
@@ -279,7 +317,7 @@ export default function LoginView({
                       htmlFor="otp-identifier"
                       className={`mb-1.5 block text-xs font-medium ${theme.label}`}
                     >
-                      Mobile number or email
+                      {theme.idLabel}
                     </label>
                     <input
                       required
@@ -316,8 +354,8 @@ export default function LoginView({
                   )}
 
                   <div className="space-y-2.5 pt-2">
-                    <button type="submit" className={theme.primaryBtn}>
-                      {otpSent ? 'Verify & Log in' : 'Send OTP'}
+                    <button type="submit" disabled={submitting} className={theme.primaryBtn}>
+                      {submitting ? 'Verifying...' : otpSent ? 'Verify & Log in' : 'Send OTP'}
                     </button>
                     <button
                       type="button"
@@ -334,7 +372,6 @@ export default function LoginView({
         </div>
       </main>
 
-      {/* Quiet Footer */}
       <footer className={`border-t ${theme.footer}`}>
         <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-2 px-5 py-4 text-xs sm:flex-row sm:items-center">
           <span>SWASTIK CMD · {theme.portalLabel}</span>

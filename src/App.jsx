@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, LogOut } from 'lucide-react'
 import { useAppState } from './hooks/useAppState'
 import { ToastStack } from './components/UI'
 import PortalLanding from './components/PortalLanding'
 import LoginView from './components/LoginView'
 import OnboardingView from './components/OnboardingView'
 import AdminApprovalsView from './components/AdminApprovalsView'
+import LegalComplianceView from './components/LegalComplianceView'
 import DocumentsView from './components/DocumentsView'
 import HabitsAbilitiesView from './components/HabitsAbilitiesView'
 import JobsView from './components/JobsView'
@@ -16,7 +17,14 @@ import { initials } from './utils/helpers'
 function parseHashRoute() {
   const hash = window.location.hash || '#/'
   const clean = hash.replace(/^#\/?/, '').toLowerCase()
+  if (clean.startsWith('legal')) {
+    const sub = clean.split('/')[1]
+    const tab = ['privacy', 'terms', 'employer', 'grievance'].includes(sub) ? sub : 'privacy'
+    return { portal: 'legal', tab }
+  }
   if (clean.startsWith('admin')) {
+    const sub = clean.split('/')[1]
+    if (sub === 'login') return { portal: 'admin_login', tab: 'login' }
     return { portal: 'admin', tab: 'approvals' }
   }
   if (clean.startsWith('agniveer')) {
@@ -41,7 +49,12 @@ export default function App() {
     state,
     toasts,
     dismissToast,
-    setActiveCompanyId,
+    login,
+    requestOtp,
+    verifyOtp,
+    registerAgniveer,
+    registerCompany,
+    logout,
     updateProfile,
     addDocument,
     deleteDocument,
@@ -67,10 +80,14 @@ export default function App() {
     applyToJob,
     updateApplicationStage,
     reportJobPost,
-    resolveAdminItem,
+    verifyAgniveerDoc,
+    verifyCompanyDoc,
+    resolveReport,
     setLanguage,
-    registerCompany,
     deleteAccount,
+    withdrawConsent,
+    submitGrievance,
+    resolveGrievance,
   } = useAppState()
 
   const [route, setRoute] = useState(parseHashRoute)
@@ -87,19 +104,19 @@ export default function App() {
     window.scrollTo({ top: 0 })
   }, [])
 
-  const pendingForUser = state.requests.filter(
-    (r) => r.personId === state.profile.id && r.status === 'Pending',
-  ).length
-
-  const pendingForCompany = state.requests.filter(
-    (r) => r.companyId === state.activeCompanyId && r.status === 'Pending',
-  ).length
-
-  const activeCompany =
-    state.companies.find((c) => c.id === state.activeCompanyId) || state.companies[0]
+  // Guard protected portal routes once initial session check finishes
+  useEffect(() => {
+    if (state.loading) return
+    if (route.portal === 'agniveer' && state.user?.role !== 'agniveer') {
+      navigate('#/agniveer/login')
+    } else if (route.portal === 'company' && state.user?.role !== 'company') {
+      navigate('#/company/login')
+    } else if (route.portal === 'admin' && state.user?.role !== 'admin') {
+      navigate('#/admin/login')
+    }
+  }, [state.loading, state.user?.role, route.portal, navigate])
 
   const actions = {
-    setActiveCompanyId,
     updateProfile,
     addDocument,
     deleteDocument,
@@ -125,23 +142,82 @@ export default function App() {
     applyToJob,
     updateApplicationStage,
     reportJobPost,
-    resolveAdminItem,
+    verifyAgniveerDoc,
+    verifyCompanyDoc,
+    resolveReport,
     setLanguage,
-    registerCompany,
     deleteAccount,
+    withdrawConsent,
+    submitGrievance,
+    resolveGrievance,
   }
 
-  // Portal 0: Separate Entry Gateway
+  if (state.loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f6f5f1] text-xs font-mono text-stone-500">
+        Loading SWASTIK CMD...
+      </div>
+    )
+  }
+
+  // Portal 0: Gateway
   if (route.portal === 'landing') {
     return (
       <>
         <PortalLanding
-          state={state}
-          onEnterAgniveer={() => navigate('#/agniveer/login')}
+          onEnterAgniveer={() =>
+            navigate(state.user?.role === 'agniveer' ? '#/agniveer/profile' : '#/agniveer/login')
+          }
           onRegisterAgniveer={() => navigate('#/agniveer/register')}
-          onEnterCompany={() => navigate('#/company/login')}
+          onEnterCompany={() =>
+            navigate(state.user?.role === 'company' ? '#/company/roster' : '#/company/login')
+          }
           onRegisterCompany={() => navigate('#/company/register')}
-          onOpenAdmin={() => navigate('#/admin/approvals')}
+          onOpenAdmin={() =>
+            navigate(state.user?.role === 'admin' ? '#/admin/approvals' : '#/admin/login')
+          }
+        />
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </>
+    )
+  }
+
+  // Legal, DPDP & Indian Compliance Pages
+  if (route.portal === 'legal') {
+    return (
+      <>
+        <LegalComplianceView
+          tab={route.tab}
+          policyVersion={state.policyVersion || '2026.1-IN'}
+          user={state.user}
+          onChangeTab={(tab) => navigate(`#/legal/${tab}`)}
+          onSubmitGrievance={submitGrievance}
+          onBack={() =>
+            navigate(
+              state.user?.role === 'agniveer'
+                ? '#/agniveer/profile'
+                : state.user?.role === 'company'
+                  ? '#/company/roster'
+                  : '#/',
+            )
+          }
+        />
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </>
+    )
+  }
+
+  // Admin Login
+  if (route.portal === 'admin_login') {
+    return (
+      <>
+        <LoginView
+          portal="admin"
+          onBack={() => navigate('#/')}
+          onLogin={login}
+          onRequestOtp={requestOtp}
+          onVerifyOtp={verifyOtp}
+          onSuccess={() => navigate('#/admin/approvals')}
         />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </>
@@ -150,12 +226,17 @@ export default function App() {
 
   // Dedicated Admin Approvals Screen
   if (route.portal === 'admin') {
+    if (state.user?.role !== 'admin') return null
     return (
       <>
         <AdminApprovalsView
           state={state}
           actions={actions}
           onBack={() => navigate('#/')}
+          onLogout={async () => {
+            await logout()
+            navigate('#/')
+          }}
         />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </>
@@ -169,6 +250,9 @@ export default function App() {
         <LoginView
           portal="agniveer"
           onBack={() => navigate('#/')}
+          onLogin={login}
+          onRequestOtp={requestOtp}
+          onVerifyOtp={verifyOtp}
           onSuccess={() => navigate('#/agniveer/profile')}
         />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
@@ -183,53 +267,8 @@ export default function App() {
         <OnboardingView
           portal="agniveer"
           onBack={() => navigate('#/')}
-          onCompleteAgniveer={(form) => {
-            updateProfile({
-              fullName: form.fullName.trim() || state.profile.fullName,
-              phone: form.phone || state.profile.phone,
-              wing: form.wing,
-              tenure: form.tenure,
-              trade: form.trade,
-              location: form.location || state.profile.location,
-              dateOfBirth: form.dateOfBirth,
-              heightWeight: form.heightWeight,
-              languages: form.languages,
-              openToWork: form.openToWork,
-              availability: form.canJoinFrom || 'Immediate joining',
-              bio: form.bio || state.profile.bio,
-              jobPreferences: {
-                role: form.jobRole,
-                preferredCity: form.preferredCity,
-                secondCity: form.secondCity,
-                minSalary: form.minSalary,
-                expectedSalary: form.expectedSalary,
-                shifts: form.shifts,
-                dutyHours: form.dutyHours,
-                weeklyOff: form.weeklyOff,
-                facilities: form.facilities,
-                jobTypes: form.jobTypes,
-                armedRole: form.armedRole,
-                canJoinFrom: form.canJoinFrom,
-                willingToRelocate: form.willingToRelocate,
-              },
-            })
-            if (form.habitsText?.trim()) {
-              addHabit({
-                title: form.habitsText.trim(),
-                category: 'Discipline',
-                frequency: 'Daily',
-                consistency: 'Added by you',
-                visible: true,
-              })
-            }
-            if (form.skillsText?.trim()) {
-              addAbility({
-                title: form.skillsText.trim(),
-                category: 'Security',
-                level: 'Intermediate',
-                visible: true,
-              })
-            }
+          onCompleteAgniveer={async (form) => {
+            await registerAgniveer(form)
             navigate('#/agniveer/profile')
           }}
         />
@@ -244,9 +283,10 @@ export default function App() {
       <>
         <LoginView
           portal="company"
-          companies={state.companies}
-          onSelectCompany={setActiveCompanyId}
           onBack={() => navigate('#/')}
+          onLogin={login}
+          onRequestOtp={requestOtp}
+          onVerifyOtp={verifyOtp}
           onSuccess={() => navigate('#/company/roster')}
         />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
@@ -261,8 +301,8 @@ export default function App() {
         <OnboardingView
           portal="company"
           onBack={() => navigate('#/')}
-          onCompleteCompany={(form) => {
-            registerCompany(form)
+          onCompleteCompany={async (form) => {
+            await registerCompany(form)
             navigate('#/company/company')
           }}
         />
@@ -273,6 +313,12 @@ export default function App() {
 
   // Portal 1: Agniveer Portal (Warm Paper & Olive)
   if (route.portal === 'agniveer') {
+    if (state.user?.role !== 'agniveer' || !state.profile) return null
+
+    const pendingForUser = state.requests.filter(
+      (r) => r.personId === state.profile.id && r.status === 'Pending',
+    ).length
+
     const agnTabs = [
       { id: 'profile', label: 'Profile' },
       { id: 'documents', label: 'Documents', meta: state.documents.length },
@@ -294,7 +340,7 @@ export default function App() {
                 type="button"
                 onClick={() => navigate('#/')}
                 className="flex items-center gap-2.5 text-left"
-                title="Back to portal selection"
+                title="Portal selection"
               >
                 <img
                   src="/logo.png"
@@ -343,11 +389,15 @@ export default function App() {
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => navigate('#/')}
+                onClick={async () => {
+                  await logout()
+                  navigate('#/')
+                }}
                 className="inline-flex items-center gap-1 text-xs text-stone-500 transition hover:text-[#161816]"
+                title="Sign out"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Switch portal</span>
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Sign out</span>
               </button>
               <div
                 className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-[#2d3a2e] text-[10px] font-semibold text-white"
@@ -412,9 +462,11 @@ export default function App() {
             <span>
               SWASTIK CMD · Free for Agniveers. Never pay anyone for a job here.
             </span>
-            <span className="text-stone-400">
-              Consent-protected service registry
-            </span>
+            <div className="flex flex-wrap items-center gap-4 text-stone-400">
+              <a href="#/legal/privacy" className="hover:text-[#161816]">DPDP Privacy</a>
+              <a href="#/legal/terms" className="hover:text-[#161816]">Terms & OpSec</a>
+              <a href="#/legal/grievance" className="hover:text-[#161816]">Grievance Officer</a>
+            </div>
           </div>
         </footer>
 
@@ -424,6 +476,17 @@ export default function App() {
   }
 
   // Portal 2: Employer Console (Cool Slate & Dark Charcoal)
+  if (state.user?.role !== 'company') return null
+
+  const activeCompany =
+    state.company ||
+    state.companies.find((c) => c.id === state.activeCompanyId) ||
+    state.companies[0]
+
+  const pendingForCompany = state.requests.filter(
+    (r) => r.companyId === activeCompany?.id && r.status === 'Pending',
+  ).length
+
   const compTabs = [
     { id: 'roster', label: 'Ex-Agniveer Roster' },
     {
@@ -444,7 +507,7 @@ export default function App() {
               type="button"
               onClick={() => navigate('#/')}
               className="flex items-center gap-2.5 text-left"
-              title="Back to portal selection"
+              title="Portal selection"
             >
               <img
                 src="/logo.png"
@@ -491,26 +554,19 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-3">
-            <select
-              value={activeCompany.id}
-              onChange={(e) => setActiveCompanyId(e.target.value)}
-              aria-label="Switch registered company"
-              className="hidden max-w-[170px] truncate rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-100 focus:border-white focus:outline-none sm:block"
-            >
-              {state.companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-
+            <span className="hidden text-xs font-medium text-slate-300 sm:inline">
+              {activeCompany?.name}
+            </span>
             <button
               type="button"
-              onClick={() => navigate('#/')}
+              onClick={async () => {
+                await logout()
+                navigate('#/')
+              }}
               className="inline-flex items-center gap-1 text-xs text-slate-300 transition hover:text-white"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">Switch portal</span>
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Sign out</span>
             </button>
           </div>
         </div>
@@ -556,11 +612,13 @@ export default function App() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-2 px-5 py-4 text-xs text-slate-500 sm:flex-row sm:items-center">
           <span>
-            SWASTIK CMD · Employer Console ({activeCompany.name}). Documents stay masked until approved.
+            SWASTIK CMD · Employer Console ({activeCompany?.name}). Documents stay masked until approved.
           </span>
-          <span className="text-slate-400">
-            Verified employer & compliance portal
-          </span>
+          <div className="flex flex-wrap items-center gap-4 text-slate-400">
+            <a href="#/legal/employer" className="hover:text-slate-900">DPDP & PSARA Terms</a>
+            <a href="#/legal/privacy" className="hover:text-slate-900">Privacy Notice</a>
+            <a href="#/legal/grievance" className="hover:text-slate-900">Grievance Officer</a>
+          </div>
         </div>
       </footer>
 

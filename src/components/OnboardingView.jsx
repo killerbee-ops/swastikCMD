@@ -17,6 +17,8 @@ import {
 export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onCompleteCompany }) {
   const isEmployer = portal === 'company'
   const [step, setStep] = useState(1)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
 
   // Agniveer 4-step state
   const [agn, setAgn] = useState({
@@ -24,6 +26,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
     phone: '',
     password: '',
     agreed: false,
+    opsecConfirmed: false,
     headline: 'Ex-Agniveer, security guard',
     bio: '',
     dateOfBirth: '',
@@ -67,6 +70,8 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
     psaraValidUntil: '',
     industry: 'Security Services',
     docsStatus: {},
+    acceptedDpdp: false,
+    acceptedFairHiring: false,
     acceptedFee: false,
   })
 
@@ -213,16 +218,51 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                   className={theme.input}
                 />
               </div>
-              <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-xs text-stone-600">
-                <input
-                  required
-                  type="checkbox"
-                  checked={agn.agreed}
-                  onChange={(e) => setAgn((a) => ({ ...a, agreed: e.target.checked }))}
-                  className={`mt-0.5 h-4 w-4 ${theme.checkbox}`}
-                />
-                I agree to my details being checked and used to find me work.
-              </label>
+              <div className="space-y-2.5 border-t border-[#eceae2] pt-3">
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-stone-700">
+                  <input
+                    required
+                    type="checkbox"
+                    checked={agn.agreed}
+                    onChange={(e) => setAgn((a) => ({ ...a, agreed: e.target.checked }))}
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${theme.checkbox}`}
+                  />
+                  <span>
+                    I have read the{' '}
+                    <a
+                      href="#/legal/privacy"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium underline underline-offset-2"
+                    >
+                      DPDP Act 2023 Privacy Notice
+                    </a>{' '}
+                    and freely consent to my profile & masked documents being verified and shared only when I explicitly approve an employer.
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-stone-700">
+                  <input
+                    required
+                    type="checkbox"
+                    checked={agn.opsecConfirmed}
+                    onChange={(e) => setAgn((a) => ({ ...a, opsecConfirmed: e.target.checked }))}
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${theme.checkbox}`}
+                  />
+                  <span>
+                    I confirm under the{' '}
+                    <a
+                      href="#/legal/terms"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium underline underline-offset-2"
+                    >
+                      Official Secrets Act & OpSec Terms
+                    </a>{' '}
+                    that I will not upload classified defence orders, unit locations, or unmasked 12-digit Aadhaar numbers.
+                  </span>
+                </label>
+              </div>
               <button type="submit" className={theme.primary}>
                 Register
               </button>
@@ -427,9 +467,17 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
 
           {!isEmployer && step === 4 && (
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault()
-                onCompleteAgniveer(agn)
+                setSubmitError('')
+                setSubmitting(true)
+                try {
+                  await onCompleteAgniveer(agn)
+                } catch (err) {
+                  setSubmitError(err.message || 'Registration failed')
+                } finally {
+                  setSubmitting(false)
+                }
               }}
               className="space-y-4"
             >
@@ -636,8 +684,14 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                 </label>
               </div>
 
-              <button type="submit" className={theme.primary}>
-                Finish & open profile
+              {submitError && (
+                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                  {submitError}
+                </div>
+              )}
+
+              <button type="submit" disabled={submitting} className={theme.primary}>
+                {submitting ? 'Creating account...' : 'Finish & open profile'}
               </button>
             </form>
           )}
@@ -814,9 +868,17 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
 
           {isEmployer && step === 3 && (
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault()
-                onCompleteCompany(comp)
+                setSubmitError('')
+                setSubmitting(true)
+                try {
+                  await onCompleteCompany(comp)
+                } catch (err) {
+                  setSubmitError(err.message || 'Registration failed')
+                } finally {
+                  setSubmitting(false)
+                }
               }}
               className="space-y-4"
             >
@@ -862,18 +924,59 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                   )
                 })}
               </div>
-              <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-600">
-                <input
-                  required
-                  type="checkbox"
-                  checked={comp.acceptedFee}
-                  onChange={(e) => setComp((c) => ({ ...c, acceptedFee: e.target.checked }))}
-                  className={`mt-0.5 h-4 w-4 ${theme.checkbox}`}
-                />
-                I accept the hiring fee payable after a confirmed joining.
-              </label>
-              <button type="submit" className={theme.primary}>
-                Submit for checking
+              <div className="space-y-2.5 border-t border-slate-200 pt-3">
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-slate-700">
+                  <input
+                    required
+                    type="checkbox"
+                    checked={comp.acceptedDpdp}
+                    onChange={(e) => setComp((c) => ({ ...c, acceptedDpdp: e.target.checked }))}
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${theme.checkbox}`}
+                  />
+                  <span>
+                    As a Data Fiduciary under the{' '}
+                    <a
+                      href="#/legal/employer"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium underline underline-offset-2"
+                    >
+                      DPDP Act 2023
+                    </a>
+                    , we will use candidate records solely to evaluate the stated job role and delete/stop processing immediately upon revocation.
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-slate-700">
+                  <input
+                    required
+                    type="checkbox"
+                    checked={comp.acceptedFairHiring}
+                    onChange={(e) => setComp((c) => ({ ...c, acceptedFairHiring: e.target.checked }))}
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${theme.checkbox}`}
+                  />
+                  <span>
+                    We comply with PSARA 2005 (for security roles), Minimum Wages, EPF/ESIC laws, and will never charge any fee to ex-Agniveers.
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-slate-700">
+                  <input
+                    required
+                    type="checkbox"
+                    checked={comp.acceptedFee}
+                    onChange={(e) => setComp((c) => ({ ...c, acceptedFee: e.target.checked }))}
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${theme.checkbox}`}
+                  />
+                  <span>I accept the platform hiring fee payable only after a confirmed joining.</span>
+                </label>
+              </div>
+              {submitError && (
+                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                  {submitError}
+                </div>
+              )}
+
+              <button type="submit" disabled={submitting} className={theme.primary}>
+                {submitting ? 'Submitting...' : 'Submit for checking'}
               </button>
             </form>
           )}

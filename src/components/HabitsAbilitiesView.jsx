@@ -21,7 +21,17 @@ import {
 } from '../utils/helpers'
 
 export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
-  const { profile, habits, abilities, documents, requests, companies, language = 'English' } = state
+  const {
+    profile,
+    habits,
+    abilities,
+    documents,
+    requests,
+    companies,
+    consents = [],
+    policyVersion = '2026.1-IN',
+    language = 'English',
+  } = state
 
   const pendingCount = requests.filter(
     (r) => r.personId === profile.id && r.status === 'Pending',
@@ -38,6 +48,10 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
   const [prefsOpen, setPrefsOpen] = useState(false)
   const [prefsForm, setPrefsForm] = useState(profile.jobPreferences || {})
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [nomineeForm, setNomineeForm] = useState({
+    nomineeName: profile.nomineeName || '',
+    nomineeContact: profile.nomineeContact || '',
+  })
   const [newTraining, setNewTraining] = useState('')
 
   // Quick inline add states
@@ -99,20 +113,7 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
   }
 
   const downloadMyData = () => {
-    const payload = {
-      profile: state.profile,
-      documents: state.documents,
-      habits: state.habits,
-      abilities: state.abilities,
-      applications: state.applications,
-    }
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `swastik_cmd_${profile.fullName.toLowerCase().replace(/\s+/g, '_')}.json`
-    a.click()
-    URL.revokeObjectURL(url)
+    window.open('/api/agniveer/export', '_blank')
   }
 
   const addTrainingItem = (e) => {
@@ -247,7 +248,13 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
           <div className="flex shrink-0 flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => {
+                setNomineeForm({
+                  nomineeName: profile.nomineeName || '',
+                  nomineeContact: profile.nomineeContact || '',
+                })
+                setSettingsOpen(true)
+              }}
               className={btnSecondary}
             >
               Privacy & settings
@@ -1264,12 +1271,14 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
       <Modal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        title="Privacy and settings"
+        title="Privacy, DPDP Rights & Settings"
+        subtitle={`Policy version ${policyVersion} · Digital Personal Data Protection Act, 2023`}
+        size="lg"
       >
         <div className="space-y-5">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-              Who has access ({activeAccess.length})
+              Employer document access ({activeAccess.length})
             </p>
             {activeAccess.length === 0 ? (
               <p className="mt-2 text-xs text-stone-500">No company currently has access.</p>
@@ -1296,6 +1305,74 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
             )}
           </div>
 
+          {/* DPDP Consent Ledger */}
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              DPDP Act 2023 consent record ({consents.length})
+            </p>
+            <ul className="mt-2 divide-y divide-[#eceae2] border-y border-[#e2e0d8]">
+              {consents.map((c) => (
+                <li key={c.id} className="flex items-start justify-between gap-3 py-2.5 text-xs">
+                  <div>
+                    <p className="font-medium text-[#161816]">{c.consentLabel}</p>
+                    <p className="text-stone-500">
+                      Policy {c.policyVersion} · {c.status === 'granted' ? `Granted ${formatDate(c.acceptedAt)}` : `Withdrawn ${formatDate(c.withdrawnAt)}`}
+                    </p>
+                  </div>
+                  {c.status === 'granted' ? (
+                    <button
+                      type="button"
+                      onClick={() => actions.withdrawConsent(c.id)}
+                      className="shrink-0 font-medium text-red-700 hover:underline underline-offset-4"
+                    >
+                      Withdraw
+                    </button>
+                  ) : (
+                    <span className="shrink-0 text-stone-400">Withdrawn</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* DPDP Sec. 14 Nominee */}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              await actions.updateProfile({
+                nomineeName: nomineeForm.nomineeName.trim(),
+                nomineeContact: nomineeForm.nomineeContact.trim(),
+              })
+            }}
+            className="space-y-2 border-t border-[#e2e0d8] pt-4"
+          >
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              Nominee (DPDP Act Section 14)
+            </p>
+            <p className="text-[11px] text-stone-500">
+              Person authorised to manage or erase your data in case of death or incapacity.
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+              <input
+                type="text"
+                value={nomineeForm.nomineeName}
+                onChange={(e) => setNomineeForm((n) => ({ ...n, nomineeName: e.target.value }))}
+                placeholder="Nominee full name"
+                className={`${inputCls} sm:col-span-5`}
+              />
+              <input
+                type="text"
+                value={nomineeForm.nomineeContact}
+                onChange={(e) => setNomineeForm((n) => ({ ...n, nomineeContact: e.target.value }))}
+                placeholder="Mobile or email"
+                className={`${inputCls} sm:col-span-5`}
+              />
+              <button type="submit" className={`${btnSecondary} sm:col-span-2`}>
+                Save
+              </button>
+            </div>
+          </form>
+
           <div className="flex items-center justify-between border-y border-[#e2e0d8] py-3">
             <div>
               <p className="text-xs font-medium text-[#161816]">Language</p>
@@ -1311,15 +1388,24 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
             </select>
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
+            <a href="#/legal/privacy" className="underline underline-offset-4 hover:text-[#161816]">
+              DPDP Privacy Notice
+            </a>
+            <a href="#/legal/grievance" className="underline underline-offset-4 hover:text-[#161816]">
+              Contact Grievance Officer
+            </a>
+          </div>
+
           <div className="flex flex-col gap-2">
             <button type="button" onClick={downloadMyData} className={btnSecondary}>
               Download my data (JSON)
             </button>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 if (window.confirm('Are you sure you want to delete your account and clear all saved records?')) {
-                  actions.deleteAccount()
+                  await actions.deleteAccount()
                   setSettingsOpen(false)
                 }
               }}

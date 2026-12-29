@@ -31,16 +31,13 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
     activeCompanyId,
     shortlists,
     applications = [],
-    profile,
-    documents,
-    habits,
-    abilities,
-    otherCandidates,
-    requests,
+    candidates = [],
+    requests = [],
   } = state
 
-  const activeCompany = companies.find((c) => c.id === activeCompanyId) || companies[0]
-  const shortlistedIds = shortlists?.[activeCompany.id] || []
+  const activeCompany =
+    state.company || companies.find((c) => c.id === activeCompanyId) || companies[0]
+  const shortlistedIds = shortlists?.[activeCompany?.id] || []
 
   const [search, setSearch] = useState('')
   const [wingFilter, setWingFilter] = useState('All')
@@ -81,44 +78,14 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
   const toggleArr = (arr = [], item) =>
     arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item]
 
-  const candidates = useMemo(() => {
-    const liveAgniveer = {
-      id: profile.id,
-      fullName: profile.fullName,
-      wing: profile.wing,
-      tenure: profile.tenure,
-      trade: profile.trade,
-      serviceCode: profile.serviceCode,
-      batchYear: profile.batchYear,
-      location: profile.location,
-      medicalCategory: profile.medicalCategory,
-      educationCredit: profile.educationCredit,
-      availability: profile.availability,
-      expectedSalary: profile.jobPreferences?.expectedSalary || '',
-      shifts: profile.jobPreferences?.shifts || ['Day'],
-      bio: profile.bio,
-      documents: documents.map((d) => ({
-        id: d.id,
-        title: d.title,
-        category: d.category,
-        status: d.status,
-        maskedNumber: d.maskedNumber,
-        issuer: d.issuer,
-      })),
-      habits: habits.filter((h) => h.visible),
-      abilities: abilities.filter((a) => a.visible),
-    }
-    return [liveAgniveer, ...otherCandidates]
-  }, [profile, documents, habits, abilities, otherCandidates])
-
   const companyRequests = useMemo(
-    () => requests.filter((r) => r.companyId === activeCompany.id),
-    [requests, activeCompany.id],
+    () => requests.filter((r) => r.companyId === activeCompany?.id),
+    [requests, activeCompany?.id],
   )
 
   const companyApps = useMemo(
-    () => applications.filter((a) => a.companyId === activeCompany.id),
-    [applications, activeCompany.id],
+    () => applications.filter((a) => a.companyId === activeCompany?.id),
+    [applications, activeCompany?.id],
   )
 
   const getApprovedDocIds = (personId) => {
@@ -675,24 +642,54 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
             <div className="divide-y divide-slate-200 border border-slate-200 bg-white">
               {COMPANY_DOC_CHECKLIST.map((doc) => {
                 const st = activeCompany.docsStatus?.[doc.key]
+                const record = (activeCompany.complianceDocs || []).find((d) => d.docKey === doc.key)
                 return (
                   <div
                     key={doc.key}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
                   >
-                    <span className="font-medium text-slate-900">{doc.title}</span>
-                    {st ? (
-                      <StatusText status={st} />
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => actions.uploadCompanyDoc(activeCompany.id, doc.key)}
-                        className="inline-flex items-center gap-1 font-medium text-[#1f262c] hover:underline underline-offset-4"
-                      >
-                        <Upload className="h-3 w-3" />
-                        Upload
-                      </button>
-                    )}
+                    <div>
+                      <span className="font-medium text-slate-900">{doc.title}</span>
+                      {record?.fileName && (
+                        <span className="ml-2 font-mono text-[11px] text-slate-400">
+                          {record.hasFile ? (
+                            <a
+                              href={`/api/company/compliance-docs/${record.id}/file`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="underline underline-offset-4 hover:text-slate-700"
+                            >
+                              {record.fileName}
+                            </a>
+                          ) : (
+                            record.fileName
+                          )}
+                        </span>
+                      )}
+                      {st === 'Rejected' && record?.rejectionReason && (
+                        <p className="mt-0.5 text-[11px] text-red-700">
+                          Rejected: {record.rejectionReason}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {st && <StatusText status={st} />}
+                      {(!st || st === 'Rejected') && (
+                        <label className="inline-flex cursor-pointer items-center gap-1 font-medium text-[#1f262c] hover:underline underline-offset-4">
+                          <Upload className="h-3 w-3" />
+                          {st === 'Rejected' ? 'Re-upload' : 'Upload'}
+                          <input
+                            type="file"
+                            className="hidden"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0] || null
+                              if (file) actions.uploadCompanyDoc(activeCompany.id, doc.key, file)
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
                   </div>
                 )
               })}
@@ -1092,9 +1089,21 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                         <StatusText status={doc.status} />
                       </div>
                       {approved ? (
-                        <p className="mt-1 font-mono text-xs text-slate-600">
-                          {doc.issuer} · {doc.maskedNumber}
-                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-xs text-slate-600">
+                          <span>
+                            {doc.issuer} · {doc.maskedNumber}
+                          </span>
+                          {doc.hasFile && (
+                            <a
+                              href={`/api/agniveer/documents/${doc.id}/file`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-slate-900 underline underline-offset-4"
+                            >
+                              View file
+                            </a>
+                          )}
+                        </div>
                       ) : pending ? (
                         <p className="mt-1 text-xs text-amber-700">
                           Request pending Agniveer approval
@@ -1185,6 +1194,10 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                 ))}
               </select>
             </div>
+            <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+              <span className="font-semibold text-slate-800">DPDP Act 2023 Purpose Limitation:</span>{' '}
+              Shared credentials may be used solely to evaluate this candidate for your open role and must be deleted once hiring ends or access expires.
+            </p>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setReqModalOpen(false)} className={cBtnSecondary}>
                 Cancel

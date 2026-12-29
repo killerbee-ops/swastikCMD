@@ -3,19 +3,27 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -n API,WEB -c green,cyan \"node server/index.js\" \"vite --port 5173 --strictPort\"",
+    "server": "node server/index.js",
+    "start": "NODE_ENV=production node server/index.js",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "express": "^5.3.0",
     "lucide-react": "^1.96.0",
+    "multer": "^2.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.6"
   }

@@ -1,0 +1,390 @@
+import crypto from 'node:crypto'
+import express from 'express'
+import { db, logActivity, recordConsent } from '../db.js'
+import {
+  clearSessionCookie,
+  generateId,
+  hashPassword,
+  setSessionCookie,
+  signSessionToken,
+  verifyPassword,
+} from '../auth.js'
+import { buildPublicCatalog, buildWorkspaceForUser } from '../hydrate.js'
+
+const router = express.Router()
+
+const STANDARD_CHECKLIST_META = {
+  discharge: { title: 'Discharge certificate', category: 'From Service', type: 'Service Record' },
+  skill: { title: 'Agniveer skill certificate', category: 'From Service', type: 'Skill Proficiency' },
+  class12_eq: { title: 'Class 12 equivalence', category: 'From Service', type: 'Education Equivalence' },
+  gov_id: { title: 'Government ID (Aadhaar / PAN)', category: 'Identity & Education', type: 'National ID' },
+  marksheet: { title: 'Class 10 or 12 marksheet', category: 'Identity & Education', type: 'Education' },
+  police_ver: { title: 'Police verification', category: 'For Security Jobs', type: 'Verification' },
+  medical_fit: { title: 'Medical fitness', category: 'For Security Jobs', type: 'Medical Record' },
+  psara_train: { title: 'Security training (PSARA)', category: 'For Security Jobs', type: 'Training' },
+  driving_lic: { title: 'Driving licence', category: 'For Security Jobs', type: 'License' },
+  arms_lic: { title: 'Arms licence', category: 'For Security Jobs', type: 'License' },
+  pcc: { title: 'Police clearance certificate', category: 'Clearance & Other Certificates', type: 'Clearance' },
+  other_cert: { title: 'Other certificates', category: 'Clearance & Other Certificates', type: 'Certificate' },
+}
+
+const COMPANY_DOC_TITLES = {
+  reg_cert: 'Registration certificate',
+  gst_cert: 'GST certificate',
+  psara_lic: 'PSARA licence',
+  pan_company: 'PAN of company',
+  epf_reg: 'EPF registration',
+  esic_reg: 'ESIC registration',
+}
+
+function findUserByIdentifier(identifier, role = null) {
+  const clean = String(identifier || '').trim()
+  if (!clean) return null
+  const lower = clean.toLowerCase()
+  const digits = clean.replace(/[\s\-+]/g, '')
+  if (role) {
+    return db
+      .prepare(
+        "SELECT * FROM users WHERE role = ? AND (LOWER(email) = ? OR REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') = ?)",
+      )
+      .get(role, lower, digits)
+  }
+  return db
+    .prepare(
+      "SELECT * FROM users WHERE LOWER(email) = ? OR REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') = ?",
+    )
+    .get(lower, digits)
+}
+
+router.get('/catalog', (_req, res) => {
+  res.json(buildPublicCatalog())
+})
+
+router.get('/me', (req, res) => {
+  if (!req.user) {
+    return res.json({ authenticated: false, user: null, catalog: buildPublicCatalog() })
+  }
+  return res.json({ authenticated: true, ...buildWorkspaceForUser(req.user) })
+})
+
+router.post('/login', (req, res) => {
+  const { identifier, password, portal } = req.body || {}
+  if (!identifier || !password) {
+    return res.status(400).json({ error: 'Mobile/email and password are required' })
+  }
+
+  const user = findUserByIdentifier(identifier, portal || null)
+  if (!user || !verifyPassword(password, user.password_hash)) {
+    return res.status(401).json({ error: 'Invalid credentials for this portal' })
+  }
+
+  const token = signSessionToken({ userId: user.id, role: user.role })
+  setSessionCookie(res, token)
+  return res.json({ authenticated: true, ...buildWorkspaceForUser(user) })
+})
+
+router.post('/otp/request', (req, res) => {
+  const { identifier, portal } = req.body || {}
+  if (!identifier || !String(identifier).trim()) {
+    return res.status(400).json({ error: 'Mobile number or email is required' })
+  }
+
+  const user = findUserByIdentifier(identifier, portal || null)
+  if (!user) {
+    return res.status(404).json({ error: 'No registered account found for this mobile or email' })
+  }
+
+  const code = String(crypto.randomInt(100000, 999999))
+  const expiresAt = Date.now() + 10 * 60 * 1000
+  const cleanId = String(identifier).trim().toLowerCase()
+
+  db.prepare(
+    'INSERT INTO otp_codes (id, identifier, role, code, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run(generateId('otp'), cleanId, user.role, code, expiresAt, new Date().toISOString())
+
+  console.log(`[OTP] ${user.role} (${cleanId}) -> ${code}`)
+
+  // Include otpPreview only when an external SMS/email gateway is not configured
+  const hasGateway = Boolean(process.env.SWASTIK_SMS_KEY)
+  return res.json({
+    sent: true,
+    expiresInMinutes: 10,
+    ...(hasGateway ? {} : { otpPreview: code }),
+  })
+})
+
+router.post('/otp/verify', (req, res) => {
+  const { identifier, otp, portal } = req.body || {}
+  if (!identifier || !otp) {
+    return res.status(400).json({ error: 'Identifier and OTP are required' })
+  }
+
+  const user = findUserByIdentifier(identifier, portal || null)
+  if (!user) {
+    return res.status(404).json({ error: 'Account not found' })
+  }
+
+  const cleanId = String(identifier).trim().toLowerCase()
+  const otpRow = db
+    .prepare(
+      'SELECT * FROM otp_codes WHERE identifier = ? AND role = ? AND used = 0 ORDER BY created_at DESC LIMIT 1',
+    )
+    .get(cleanId, user.role)
+
+  if (!otpRow || otpRow.expires_at < Date.now()) {
+    return res.status(400).json({ error: 'OTP expired or not requested' })
+  }
+  if (otpRow.attempts >= 5) {
+    return res.status(429).json({ error: 'Too many invalid attempts. Request a new OTP.' })
+  }
+
+  if (otpRow.code !== String(otp).trim()) {
+    db.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?').run(otpRow.id)
+    return res.status(401).json({ error: 'Incorrect OTP code' })
+  }
+
+  db.prepare('UPDATE otp_codes SET used = 1 WHERE id = ?').run(otpRow.id)
+  const token = signSessionToken({ userId: user.id, role: user.role })
+  setSessionCookie(res, token)
+  return res.json({ authenticated: true, ...buildWorkspaceForUser(user) })
+})
+
+router.post('/register/agniveer', (req, res) => {
+  const body = req.body || {}
+  const fullName = String(body.fullName || '').trim()
+  const phone = String(body.phone || '').trim()
+  const email = body.email ? String(body.email).trim().toLowerCase() : null
+  const password = String(body.password || '')
+
+  if (!fullName || !phone || password.length < 8) {
+    return res.status(400).json({ error: 'Full name, mobile number, and 8+ char password are required' })
+  }
+  if (!body.agreed || !body.opsecConfirmed) {
+    return res.status(400).json({
+      error: 'You must accept the DPDP Act 2023 Privacy Notice and the Non-Classified Service Records (OpSec) declaration',
+    })
+  }
+
+  const existing = db
+    .prepare('SELECT id FROM users WHERE phone = ? OR (email IS NOT NULL AND LOWER(email) = ?)')
+    .get(phone, email || '')
+  if (existing) {
+    return res.status(409).json({ error: 'An account with this mobile number or email already exists' })
+  }
+
+  const userId = generateId('agn')
+  const now = new Date().toISOString()
+  const pwHash = hashPassword(password)
+
+  db.prepare(
+    'INSERT INTO users (id, role, email, phone, password_hash, language, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).run(userId, 'agniveer', email, phone, pwHash, 'English', now)
+
+  const prefs = {
+    role: body.jobRole || '',
+    preferredCity: body.preferredCity || '',
+    secondCity: body.secondCity || '',
+    minSalary: body.minSalary || '',
+    expectedSalary: body.expectedSalary || '',
+    shifts: Array.isArray(body.shifts) ? body.shifts : ['Day'],
+    dutyHours: body.dutyHours || '8 hours',
+    weeklyOff: body.weeklyOff || '1 a week',
+    facilities: Array.isArray(body.facilities) ? body.facilities : [],
+    jobTypes: Array.isArray(body.jobTypes) ? body.jobTypes : ['Permanent'],
+    armedRole: body.armedRole || 'Unarmed',
+    canJoinFrom: body.canJoinFrom || 'Within 15 days',
+    willingToRelocate: Boolean(body.willingToRelocate),
+  }
+
+  const serviceTail = String(Math.floor(1000 + Math.random() * 9000))
+  db.prepare(`
+    INSERT INTO agniveer_profiles (
+      user_id, full_name, wing, tenure, trade, service_code, batch_year,
+      location, date_of_birth, height_weight, languages, open_to_work,
+      availability, bio, training_json, job_preferences_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    userId,
+    fullName,
+    body.wing || 'Indian Army',
+    body.tenure || '4 years',
+    body.trade || 'General Duty',
+    `AGN-•••• ${serviceTail}`,
+    body.tenure === '6 years' ? '2020–2026' : '2022–2026',
+    body.location || 'India',
+    body.dateOfBirth || '',
+    body.heightWeight || '',
+    body.languages || 'Hindi, English',
+    body.openToWork === false ? 0 : 1,
+    body.canJoinFrom || 'Immediate joining',
+    body.bio || `Ex-Agniveer (${body.wing || 'Indian Army'}, ${body.tenure || '4 years'}).`,
+    JSON.stringify(['Basic military training']),
+    JSON.stringify(prefs),
+  )
+
+  if (body.habitsText && String(body.habitsText).trim()) {
+    for (const h of String(body.habitsText).split(',').map((s) => s.trim()).filter(Boolean)) {
+      db.prepare(
+        'INSERT INTO habits (id, user_id, title, category, frequency, consistency, visible, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      ).run(generateId('hab'), userId, h, 'Discipline', 'Daily', 'Added at registration', 1, now)
+    }
+  }
+
+  if (body.skillsText && String(body.skillsText).trim()) {
+    for (const s of String(body.skillsText).split(',').map((x) => x.trim()).filter(Boolean)) {
+      db.prepare(
+        'INSERT INTO abilities (id, user_id, title, category, level, visible, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).run(generateId('ab'), userId, s, 'Security', 'Intermediate', 1, now)
+    }
+  }
+
+  if (Array.isArray(body.selectedDocs)) {
+    for (const key of body.selectedDocs) {
+      const meta = STANDARD_CHECKLIST_META[key]
+      if (!meta) continue
+      db.prepare(`
+        INSERT INTO documents (
+          id, user_id, checklist_key, title, type, category, issuer, masked_number, status, issued_at, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        generateId('doc'),
+        userId,
+        key,
+        meta.title,
+        meta.type,
+        meta.category,
+        'Pending upload',
+        '••••',
+        'In review',
+        now.slice(0, 10),
+        'Declared during registration — attach file for verification.',
+        now,
+      )
+    }
+  }
+
+  recordConsent(
+    userId,
+    'agniveer',
+    'dpdp_privacy_notice',
+    'DPDP Act 2023 Itemised Notice & Consent for Employment Verification',
+    req,
+  )
+  recordConsent(
+    userId,
+    'agniveer',
+    'opsec_and_masked_id',
+    'Official Secrets Act (Unclassified Service Records Only) & Masked Aadhaar Declaration',
+    req,
+  )
+
+  logActivity(userId, fullName, 'Registered new Agniveer profile with DPDP & OpSec consent', 'profile')
+
+  const user = db.prepare('SELECT id, role, email, phone, language, created_at FROM users WHERE id = ?').get(userId)
+  const token = signSessionToken({ userId: user.id, role: user.role })
+  setSessionCookie(res, token)
+  return res.status(201).json({ authenticated: true, ...buildWorkspaceForUser(user) })
+})
+
+router.post('/register/company', (req, res) => {
+  const body = req.body || {}
+  const name = String(body.name || '').trim()
+  const email = String(body.email || '').trim().toLowerCase()
+  const phone = String(body.phone || '').trim()
+  const password = String(body.password || '')
+
+  if (!name || !email || !phone || password.length < 8) {
+    return res.status(400).json({ error: 'Company name, work email, mobile, and 8+ char password are required' })
+  }
+  if (!body.acceptedFee || !body.acceptedDpdp || !body.acceptedFairHiring) {
+    return res.status(400).json({
+      error: 'Employer must accept the DPDP Act 2023 Data Fiduciary undertaking, PSARA/Fair-Hiring compliance, and hiring fee terms',
+    })
+  }
+
+  const existing = db
+    .prepare('SELECT id FROM users WHERE LOWER(email) = ? OR phone = ?')
+    .get(email, phone)
+  if (existing) {
+    return res.status(409).json({ error: 'An account with this work email or mobile already exists' })
+  }
+
+  const userId = generateId('emp')
+  const companyId = generateId('comp')
+  const now = new Date().toISOString()
+  const pwHash = hashPassword(password)
+  const compInitials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || '')
+    .join('')
+
+  db.prepare(
+    'INSERT INTO users (id, role, email, phone, password_hash, language, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).run(userId, 'company', email, phone, pwHash, 'English', now)
+
+  db.prepare(`
+    INSERT INTO companies (
+      id, owner_user_id, name, industry, location, trust_tier, accent, initials,
+      description, employees, contact_email, cin, gstin, psara_number, psara_valid_until,
+      looking_for_json, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    companyId,
+    userId,
+    name,
+    body.industry || 'Security Services',
+    body.address || 'India',
+    'Pending review',
+    'bg-[#1f262c]',
+    compInitials || 'CO',
+    body.about || 'Registered employer hiring ex-Agniveers.',
+    '—',
+    email,
+    body.cin || '',
+    body.gstin || '',
+    body.psaraNumber || '',
+    body.psaraValidUntil || '',
+    JSON.stringify(['Ex-Agniveers', '4–6 yr tenure']),
+    now,
+  )
+
+  const docsStatus = body.docsStatus && typeof body.docsStatus === 'object' ? body.docsStatus : {}
+  for (const [docKey, status] of Object.entries(docsStatus)) {
+    if (!status) continue
+    db.prepare(`
+      INSERT INTO company_compliance_docs (id, company_id, doc_key, title, status, uploaded_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(generateId('cdoc'), companyId, docKey, COMPANY_DOC_TITLES[docKey] || docKey, 'Pending', now)
+  }
+
+  recordConsent(
+    userId,
+    'company',
+    'employer_fiduciary_dpdp',
+    'DPDP Act 2023 Data Fiduciary & Purpose-Limitation Undertaking',
+    req,
+  )
+  recordConsent(
+    userId,
+    'company',
+    'psara_fair_hiring',
+    'PSARA 2005, Minimum Wages, EPF/ESIC & Zero-Recruitment-Fee Undertaking',
+    req,
+  )
+
+  logActivity(userId, name, 'Registered company and executed DPDP/PSARA compliance undertakings', 'profile')
+
+  const user = db.prepare('SELECT id, role, email, phone, language, created_at FROM users WHERE id = ?').get(userId)
+  const token = signSessionToken({ userId: user.id, role: user.role })
+  setSessionCookie(res, token)
+  return res.status(201).json({ authenticated: true, ...buildWorkspaceForUser(user) })
+})
+
+router.post('/logout', (_req, res) => {
+  clearSessionCookie(res)
+  res.json({ ok: true })
+})
+
+export default router
