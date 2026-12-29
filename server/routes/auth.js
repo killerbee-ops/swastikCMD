@@ -37,23 +37,72 @@ const COMPANY_DOC_TITLES = {
   esic_reg: 'ESIC registration',
 }
 
+function normalizeIndianMobile(value = '') {
+  const digits = String(value).replace(/\D/g, '')
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2)
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1)
+  return digits
+}
+
+function isValidIndianMobile(value = '') {
+  return /^[6-9]\d{9}$/.test(normalizeIndianMobile(value))
+}
+
+function isValidEmail(value = '') {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value).trim())
+}
+
+function isValidIdentifier(value = '') {
+  const v = String(value || '').trim()
+  return isValidIndianMobile(v) || isValidEmail(v)
+}
+
+function isValidDob(value = '') {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(value || '').trim())
+  if (!m) return false
+  const day = Number(m[1])
+  const month = Number(m[2])
+  const year = Number(m[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const d = new Date(year, month - 1, day)
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) {
+    return false
+  }
+  const age = new Date().getFullYear() - year
+  return age >= 17 && age <= 55
+}
+
+function isValidGstin(value = '') {
+  return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(
+    String(value || '').trim().toUpperCase(),
+  )
+}
+
+function normalizeIdentifier(value = '') {
+  const clean = String(value || '').trim()
+  if (isValidEmail(clean)) return clean.toLowerCase()
+  if (isValidIndianMobile(clean)) return normalizeIndianMobile(clean)
+  return clean.toLowerCase()
+}
+
 function findUserByIdentifier(identifier, role = null) {
   const clean = String(identifier || '').trim()
   if (!clean) return null
   const lower = clean.toLowerCase()
   const digits = clean.replace(/[\s\-+]/g, '')
+  const normMobile = isValidIndianMobile(clean) ? normalizeIndianMobile(clean) : digits
   if (role) {
     return db
       .prepare(
-        "SELECT * FROM users WHERE role = ? AND (LOWER(email) = ? OR REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') = ?)",
+        "SELECT * FROM users WHERE role = ? AND (LOWER(email) = ? OR REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') IN (?, ?))",
       )
-      .get(role, lower, digits)
+      .get(role, lower, digits, normMobile)
   }
   return db
     .prepare(
-      "SELECT * FROM users WHERE LOWER(email) = ? OR REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') = ?",
+      "SELECT * FROM users WHERE LOWER(email) = ? OR REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') IN (?, ?)",
     )
-    .get(lower, digits)
+    .get(lower, digits, normMobile)
 }
 
 router.get('/catalog', (_req, res) => {
@@ -72,6 +121,12 @@ router.post('/login', (req, res) => {
   if (!identifier || !password) {
     return res.status(400).json({ error: 'Mobile/email and password are required' })
   }
+  if (!isValidIdentifier(identifier)) {
+    return res.status(400).json({ error: 'Enter a valid 10-digit Indian mobile number or email address' })
+  }
+  if (String(password).length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters' })
+  }
 
   const user = findUserByIdentifier(identifier, portal || null)
   if (!user || !verifyPassword(password, user.password_hash)) {
@@ -88,6 +143,9 @@ router.post('/otp/request', (req, res) => {
   if (!identifier || !String(identifier).trim()) {
     return res.status(400).json({ error: 'Mobile number or email is required' })
   }
+  if (!isValidIdentifier(identifier)) {
+    return res.status(400).json({ error: 'Enter a valid 10-digit Indian mobile number or email address' })
+  }
 
   const user = findUserByIdentifier(identifier, portal || null)
   if (!user) {
@@ -96,7 +154,7 @@ router.post('/otp/request', (req, res) => {
 
   const code = String(crypto.randomInt(100000, 999999))
   const expiresAt = Date.now() + 10 * 60 * 1000
-  const cleanId = String(identifier).trim().toLowerCase()
+  const cleanId = normalizeIdentifier(identifier)
 
   db.prepare(
     'INSERT INTO otp_codes (id, identifier, role, code, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -118,13 +176,19 @@ router.post('/otp/verify', (req, res) => {
   if (!identifier || !otp) {
     return res.status(400).json({ error: 'Identifier and OTP are required' })
   }
+  if (!isValidIdentifier(identifier)) {
+    return res.status(400).json({ error: 'Enter a valid 10-digit Indian mobile number or email address' })
+  }
+  if (!/^\d{6}$/.test(String(otp).trim())) {
+    return res.status(400).json({ error: 'Enter the 6-digit OTP code' })
+  }
 
   const user = findUserByIdentifier(identifier, portal || null)
   if (!user) {
     return res.status(404).json({ error: 'Account not found' })
   }
 
-  const cleanId = String(identifier).trim().toLowerCase()
+  const cleanId = normalizeIdentifier(identifier)
   const otpRow = db
     .prepare(
       'SELECT * FROM otp_codes WHERE identifier = ? AND role = ? AND used = 0 ORDER BY created_at DESC LIMIT 1',
@@ -152,12 +216,27 @@ router.post('/otp/verify', (req, res) => {
 router.post('/register/agniveer', (req, res) => {
   const body = req.body || {}
   const fullName = String(body.fullName || '').trim()
-  const phone = String(body.phone || '').trim()
+  const rawPhone = String(body.phone || '').trim()
+  const phone = normalizeIndianMobile(rawPhone)
   const email = body.email ? String(body.email).trim().toLowerCase() : null
   const password = String(body.password || '')
+  const location = String(body.location || '').trim()
+  const trade = String(body.trade || '').trim()
+  const dateOfBirth = String(body.dateOfBirth || '').trim()
+  const bio = String(body.bio || '').trim()
 
-  if (!fullName || !phone || password.length < 8) {
-    return res.status(400).json({ error: 'Full name, mobile number, and 8+ char password are required' })
+  if (fullName.length < 2 || !isValidIndianMobile(rawPhone) || password.length < 8) {
+    return res.status(400).json({
+      error: 'Valid full name (2+ chars), 10-digit Indian mobile number, and 8+ char password are required',
+    })
+  }
+  if (email && !isValidEmail(email)) {
+    return res.status(400).json({ error: 'Enter a valid email address' })
+  }
+  if (location.length < 2 || trade.length < 2 || !isValidDob(dateOfBirth) || bio.length < 5) {
+    return res.status(400).json({
+      error: 'Required profile details missing or invalid (city/state, trade, valid DD/MM/YYYY date of birth, and brief background)',
+    })
   }
   if (!body.agreed || !body.opsecConfirmed) {
     return res.status(400).json({
@@ -166,8 +245,10 @@ router.post('/register/agniveer', (req, res) => {
   }
 
   const existing = db
-    .prepare('SELECT id FROM users WHERE phone = ? OR (email IS NOT NULL AND LOWER(email) = ?)')
-    .get(phone, email || '')
+    .prepare(
+      "SELECT id FROM users WHERE REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') IN (?, ?) OR (email IS NOT NULL AND LOWER(email) = ?)",
+    )
+    .get(phone, `91${phone}`, email || '')
   if (existing) {
     return res.status(409).json({ error: 'An account with this mobile number or email already exists' })
   }
@@ -208,16 +289,16 @@ router.post('/register/agniveer', (req, res) => {
     fullName,
     body.wing || 'Indian Army',
     body.tenure || '4 years',
-    body.trade || 'General Duty',
+    trade,
     `AGN-•••• ${serviceTail}`,
     body.tenure === '6 years' ? '2020–2026' : '2022–2026',
-    body.location || 'India',
-    body.dateOfBirth || '',
+    location,
+    dateOfBirth,
     body.heightWeight || '',
     body.languages || 'Hindi, English',
     body.openToWork === false ? 0 : 1,
     body.canJoinFrom || 'Immediate joining',
-    body.bio || `Ex-Agniveer (${body.wing || 'Indian Army'}, ${body.tenure || '4 years'}).`,
+    bio,
     JSON.stringify(['Basic military training']),
     JSON.stringify(prefs),
   )
@@ -290,11 +371,23 @@ router.post('/register/company', (req, res) => {
   const body = req.body || {}
   const name = String(body.name || '').trim()
   const email = String(body.email || '').trim().toLowerCase()
-  const phone = String(body.phone || '').trim()
+  const rawPhone = String(body.phone || '').trim()
+  const phone = normalizeIndianMobile(rawPhone)
   const password = String(body.password || '')
+  const address = String(body.address || '').trim()
+  const cin = String(body.cin || '').trim().toUpperCase()
+  const gstin = String(body.gstin || '').trim().toUpperCase()
+  const about = String(body.about || '').trim()
 
-  if (!name || !email || !phone || password.length < 8) {
-    return res.status(400).json({ error: 'Company name, work email, mobile, and 8+ char password are required' })
+  if (name.length < 2 || !isValidEmail(email) || !isValidIndianMobile(rawPhone) || password.length < 8) {
+    return res.status(400).json({
+      error: 'Valid company name (2+ chars), work email, 10-digit Indian mobile, and 8+ char password are required',
+    })
+  }
+  if (address.length < 5 || cin.length < 6 || !isValidGstin(gstin) || about.length < 5) {
+    return res.status(400).json({
+      error: 'Required company profile details missing or invalid (office address, CIN/reg no., valid 15-char GSTIN, and company overview)',
+    })
   }
   if (!body.acceptedFee || !body.acceptedDpdp || !body.acceptedFairHiring) {
     return res.status(400).json({
@@ -303,8 +396,10 @@ router.post('/register/company', (req, res) => {
   }
 
   const existing = db
-    .prepare('SELECT id FROM users WHERE LOWER(email) = ? OR phone = ?')
-    .get(email, phone)
+    .prepare(
+      "SELECT id FROM users WHERE LOWER(email) = ? OR REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') IN (?, ?)",
+    )
+    .get(email, phone, `91${phone}`)
   if (existing) {
     return res.status(409).json({ error: 'An account with this work email or mobile already exists' })
   }
@@ -335,15 +430,15 @@ router.post('/register/company', (req, res) => {
     userId,
     name,
     body.industry || 'Security Services',
-    body.address || 'India',
+    address,
     'Pending review',
     'bg-[#1f262c]',
     compInitials || 'CO',
-    body.about || 'Registered employer hiring ex-Agniveers.',
+    about,
     '—',
     email,
-    body.cin || '',
-    body.gstin || '',
+    cin,
+    gstin,
     body.psaraNumber || '',
     body.psaraValidUntil || '',
     JSON.stringify(['Ex-Agniveers', '4–6 yr tenure']),

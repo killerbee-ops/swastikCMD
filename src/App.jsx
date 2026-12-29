@@ -212,6 +212,7 @@ export default function App() {
     return (
       <>
         <LoginView
+          key="admin-login"
           portal="admin"
           onBack={() => navigate('#/')}
           onLogin={login}
@@ -248,6 +249,7 @@ export default function App() {
     return (
       <>
         <LoginView
+          key="agniveer-login"
           portal="agniveer"
           onBack={() => navigate('#/')}
           onLogin={login}
@@ -265,6 +267,7 @@ export default function App() {
     return (
       <>
         <OnboardingView
+          key="agniveer-register"
           portal="agniveer"
           onBack={() => navigate('#/')}
           onCompleteAgniveer={async (form) => {
@@ -282,6 +285,7 @@ export default function App() {
     return (
       <>
         <LoginView
+          key="company-login"
           portal="company"
           onBack={() => navigate('#/')}
           onLogin={login}
@@ -299,6 +303,7 @@ export default function App() {
     return (
       <>
         <OnboardingView
+          key="company-register"
           portal="company"
           onBack={() => navigate('#/')}
           onCompleteCompany={async (form) => {

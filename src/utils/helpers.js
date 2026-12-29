@@ -71,6 +71,48 @@ export function initials(name = '') {
     .join('')
 }
 
+export function normalizeIndianMobile(value = '') {
+  const digits = String(value).replace(/\D/g, '')
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2)
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1)
+  return digits
+}
+
+export function isValidIndianMobile(value = '') {
+  const norm = normalizeIndianMobile(value)
+  return /^[6-9]\d{9}$/.test(norm)
+}
+
+export function isValidEmail(value = '') {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value).trim())
+}
+
+export function isValidIdentifier(value = '') {
+  const v = String(value).trim()
+  return isValidIndianMobile(v) || isValidEmail(v)
+}
+
+export function isValidDob(value = '') {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(value).trim())
+  if (!m) return false
+  const day = Number(m[1])
+  const month = Number(m[2])
+  const year = Number(m[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const d = new Date(year, month - 1, day)
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) {
+    return false
+  }
+  const age = new Date().getFullYear() - year
+  return age >= 17 && age <= 55
+}
+
+export function isValidGstin(value = '') {
+  return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(
+    String(value).trim().toUpperCase(),
+  )
+}
+
 export const SERVICE_WINGS = ['Indian Army', 'Indian Navy', 'Indian Air Force']
 export const TENURE_OPTIONS = ['4 years', '6 years']
 export const MEDICAL_CATEGORIES = ['SHAPE-1', 'SHAPE-2', 'Fit (Civilian)']

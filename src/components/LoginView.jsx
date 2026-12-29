@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { ArrowLeft, Eye, EyeOff, ShieldCheck, Lock, FileCheck2 } from 'lucide-react'
+import { isValidIdentifier } from '../utils/helpers'
 
 export default function LoginView({
   portal, // 'agniveer' | 'company' | 'admin'
@@ -24,11 +25,19 @@ export default function LoginView({
 
   const handlePasswordSubmit = async (e) => {
     e.preventDefault()
-    if (!identifier.trim() || !password) return
+    const cleanId = identifier.trim()
+    if (!isValidIdentifier(cleanId)) {
+      setError('Enter a valid 10-digit Indian mobile number or email address')
+      return
+    }
+    if (!password || password.length < 6) {
+      setError('Enter your password (at least 6 characters)')
+      return
+    }
     setError('')
     setSubmitting(true)
     try {
-      await onLogin({ identifier: identifier.trim(), password, portal })
+      await onLogin({ identifier: cleanId, password, portal })
       onSuccess()
     } catch (err) {
       setError(err.message || 'Sign-in failed')
@@ -39,12 +48,20 @@ export default function LoginView({
 
   const handleOtpSubmit = async (e) => {
     e.preventDefault()
-    if (!identifier.trim()) return
+    const cleanId = identifier.trim()
+    if (!isValidIdentifier(cleanId)) {
+      setError('Enter a valid 10-digit Indian mobile number or email address')
+      return
+    }
+    if (otpSent && !/^\d{6}$/.test(otp.trim())) {
+      setError('Enter the 6-digit OTP sent to your registered mobile or email')
+      return
+    }
     setError('')
     setSubmitting(true)
     try {
       if (!otpSent) {
-        const res = await onRequestOtp({ identifier: identifier.trim(), portal })
+        const res = await onRequestOtp({ identifier: cleanId, portal })
         setOtpSent(true)
         setOtpNotice(
           res?.otpPreview
@@ -52,7 +69,7 @@ export default function LoginView({
             : 'A 6-digit OTP has been sent to your registered mobile/email.',
         )
       } else {
-        await onVerifyOtp({ identifier: identifier.trim(), otp: otp.trim(), portal })
+        await onVerifyOtp({ identifier: cleanId, otp: otp.trim(), portal })
         onSuccess()
       }
     } catch (err) {
@@ -244,7 +261,7 @@ export default function LoginView({
               )}
 
               {mode === 'password' ? (
-                <form onSubmit={handlePasswordSubmit} className="mt-6 space-y-4">
+                <form noValidate onSubmit={handlePasswordSubmit} className="mt-6 space-y-4">
                   <div>
                     <label
                       htmlFor="login-identifier"
@@ -311,7 +328,7 @@ export default function LoginView({
                   </div>
                 </form>
               ) : (
-                <form onSubmit={handleOtpSubmit} className="mt-6 space-y-4">
+                <form noValidate onSubmit={handleOtpSubmit} className="mt-6 space-y-4">
                   <div>
                     <label
                       htmlFor="otp-identifier"

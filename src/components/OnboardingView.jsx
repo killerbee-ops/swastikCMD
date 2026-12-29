@@ -12,6 +12,11 @@ import {
   STANDARD_DOC_CHECKLIST,
   TENURE_OPTIONS,
   WEEKLY_OFF_OPTIONS,
+  isValidDob,
+  isValidEmail,
+  isValidGstin,
+  isValidIndianMobile,
+  normalizeIndianMobile,
 } from '../utils/helpers'
 
 export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onCompleteCompany }) {
@@ -78,6 +83,124 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
   const toggleArr = (arr, item) =>
     arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item]
 
+  const goToStep = (nextStep) => {
+    setSubmitError('')
+    setStep(nextStep)
+    window.scrollTo({ top: 0 })
+  }
+
+  const validateAgnStep = (s) => {
+    if (s === 1) {
+      if (agn.fullName.trim().length < 2 || !/[a-zA-Z]{2,}/.test(agn.fullName)) {
+        return 'Enter your full name as printed on your discharge certificate'
+      }
+      if (!isValidIndianMobile(agn.phone)) {
+        return 'Enter a valid 10-digit Indian mobile number (starting with 6–9)'
+      }
+      if (agn.password.length < 8) {
+        return 'Password must be at least 8 characters'
+      }
+      if (!agn.agreed || !agn.opsecConfirmed) {
+        return 'Please accept both the DPDP Privacy Notice and OpSec terms to continue'
+      }
+    }
+    if (s === 2) {
+      if (agn.headline.trim().length < 3) {
+        return 'Enter a short headline (e.g., Ex-Agniveer, security guard)'
+      }
+      if (!isValidDob(agn.dateOfBirth)) {
+        return 'Enter a valid date of birth in DD/MM/YYYY format'
+      }
+      if (agn.bio.trim().length < 10) {
+        return 'Write a brief summary (at least 10 characters) without unit names or postings'
+      }
+      if (agn.trade.trim().length < 2) {
+        return 'Enter your service trade or role'
+      }
+      if (agn.location.trim().length < 3) {
+        return 'Enter your district and state'
+      }
+      if (!agn.languages.trim()) {
+        return 'Enter at least one language you speak'
+      }
+    }
+    if (s === 3) {
+      const hasServiceDoc =
+        agn.selectedDocs.includes('discharge') || agn.selectedDocs.includes('skill')
+      const hasIdDoc = agn.selectedDocs.includes('gov_id')
+      if (!hasServiceDoc || !hasIdDoc) {
+        return 'Select at least your Discharge/Skill certificate and Government ID to proceed'
+      }
+    }
+    if (s === 4) {
+      if (agn.jobRole.trim().length < 2) {
+        return 'Enter at least one target job role'
+      }
+      const minSal = Number(agn.minSalary)
+      const expSal = Number(agn.expectedSalary)
+      if (!minSal || minSal < 5000 || !expSal || expSal < minSal) {
+        return 'Enter valid monthly salary figures (expected salary must be at least minimum salary)'
+      }
+      if (!agn.shifts.length) {
+        return 'Select at least one preferred shift'
+      }
+      if (!agn.jobTypes.length) {
+        return 'Select at least one job type'
+      }
+      if (!agn.canJoinFrom.trim()) {
+        return 'Enter when you can join'
+      }
+    }
+    return ''
+  }
+
+  const validateCompStep = (s) => {
+    if (s === 1) {
+      if (comp.name.trim().length < 2) {
+        return 'Enter your registered company name'
+      }
+      if (comp.contactRole.trim().length < 2) {
+        return 'Enter your name and designation'
+      }
+      if (!isValidEmail(comp.email)) {
+        return 'Enter a valid work email address'
+      }
+      if (!isValidIndianMobile(comp.phone)) {
+        return 'Enter a valid 10-digit Indian mobile number (starting with 6–9)'
+      }
+      if (comp.password.length < 8) {
+        return 'Password must be at least 8 characters'
+      }
+    }
+    if (s === 2) {
+      if (comp.about.trim().length < 10) {
+        return 'Describe what your company does (at least 10 characters)'
+      }
+      if (comp.address.trim().length < 3) {
+        return 'Enter your office city and state'
+      }
+      if (comp.cin.trim().length < 5) {
+        return 'Enter a valid CIN or firm registration number'
+      }
+      if (!isValidGstin(comp.gstin)) {
+        return 'Enter a valid 15-character GSTIN (e.g., 07AAECS9920M1Z8)'
+      }
+      if (comp.psaraNumber.trim() && !comp.psaraValidUntil) {
+        return 'Enter the PSARA licence expiry date'
+      }
+    }
+    if (s === 3) {
+      const uploadedCount = Object.values(comp.docsStatus || {}).filter(Boolean).length
+      if (uploadedCount < 2) {
+        return 'Upload at least 2 compliance documents (e.g., Registration & GST certificate)'
+      }
+      if (!comp.acceptedDpdp || !comp.acceptedFairHiring || !comp.acceptedFee) {
+        return 'Please accept all DPDP Act, PSARA/Fair-Hiring, and hiring fee undertakings'
+      }
+    }
+    return ''
+  }
+
   const theme = isEmployer
     ? {
         bg: 'bg-[#f3f5f7] text-slate-900',
@@ -142,7 +265,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
       <main className="mx-auto w-full max-w-2xl flex-1 px-5 py-8 sm:py-10">
         <button
           type="button"
-          onClick={() => (step === 1 ? onBack() : setStep((s) => s - 1))}
+          onClick={() => (step === 1 ? onBack() : goToStep(step - 1))}
           className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium opacity-70 transition hover:opacity-100"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -166,12 +289,24 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
         </div>
 
         <div className={`rounded-md border p-6 sm:p-8 ${theme.card}`}>
+          {submitError && (
+            <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+              {submitError}
+            </div>
+          )}
+
           {/* AGNIVEER 4-STEP FLOW */}
           {!isEmployer && step === 1 && (
             <form
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault()
-                setStep(2)
+                const err = validateAgnStep(1)
+                if (err) {
+                  setSubmitError(err)
+                  return
+                }
+                goToStep(2)
               }}
               className="space-y-4"
             >
@@ -271,9 +406,15 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
 
           {!isEmployer && step === 2 && (
             <form
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault()
-                setStep(3)
+                const err = validateAgnStep(2)
+                if (err) {
+                  setSubmitError(err)
+                  return
+                }
+                goToStep(3)
               }}
               className="space-y-4"
             >
@@ -292,8 +433,9 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium">Headline</label>
+                  <label className="mb-1 block text-xs font-medium">Headline *</label>
                   <input
+                    required
                     type="text"
                     value={agn.headline}
                     onChange={(e) => setAgn((a) => ({ ...a, headline: e.target.value }))}
@@ -302,8 +444,9 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium">Date of birth</label>
+                  <label className="mb-1 block text-xs font-medium">Date of birth *</label>
                   <input
+                    required
                     type="text"
                     value={agn.dateOfBirth}
                     onChange={(e) => setAgn((a) => ({ ...a, dateOfBirth: e.target.value }))}
@@ -313,8 +456,9 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium">About me</label>
+                <label className="mb-1 block text-xs font-medium">About me *</label>
                 <textarea
+                  required
                   rows={2}
                   value={agn.bio}
                   onChange={(e) => setAgn((a) => ({ ...a, bio: e.target.value }))}
@@ -348,8 +492,9 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium">Trade</label>
+                  <label className="mb-1 block text-xs font-medium">Trade *</label>
                   <input
+                    required
                     type="text"
                     value={agn.trade}
                     onChange={(e) => setAgn((a) => ({ ...a, trade: e.target.value }))}
@@ -360,8 +505,9 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium">District and state</label>
+                  <label className="mb-1 block text-xs font-medium">District and state *</label>
                   <input
+                    required
                     type="text"
                     value={agn.location}
                     onChange={(e) => setAgn((a) => ({ ...a, location: e.target.value }))}
@@ -459,7 +605,18 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                   )
                 })}
               </div>
-              <button type="button" onClick={() => setStep(4)} className={theme.primary}>
+              <button
+                type="button"
+                onClick={() => {
+                  const err = validateAgnStep(3)
+                  if (err) {
+                    setSubmitError(err)
+                    return
+                  }
+                  goToStep(4)
+                }}
+                className={theme.primary}
+              >
                 Continue: job preferences
               </button>
             </div>
@@ -467,12 +624,21 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
 
           {!isEmployer && step === 4 && (
             <form
+              noValidate
               onSubmit={async (e) => {
                 e.preventDefault()
+                const err = validateAgnStep(4)
+                if (err) {
+                  setSubmitError(err)
+                  return
+                }
                 setSubmitError('')
                 setSubmitting(true)
                 try {
-                  await onCompleteAgniveer(agn)
+                  await onCompleteAgniveer({
+                    ...agn,
+                    phone: normalizeIndianMobile(agn.phone),
+                  })
                 } catch (err) {
                   setSubmitError(err.message || 'Registration failed')
                 } finally {
@@ -699,9 +865,15 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
           {/* COMPANY 3-STEP FLOW */}
           {isEmployer && step === 1 && (
             <form
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault()
-                setStep(2)
+                const err = validateCompStep(1)
+                if (err) {
+                  setSubmitError(err)
+                  return
+                }
+                goToStep(2)
               }}
               className="space-y-4"
             >
@@ -777,9 +949,15 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
 
           {isEmployer && step === 2 && (
             <form
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault()
-                setStep(3)
+                const err = validateCompStep(2)
+                if (err) {
+                  setSubmitError(err)
+                  return
+                }
+                goToStep(3)
               }}
               className="space-y-4"
             >
@@ -797,8 +975,9 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                 </label>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium">About the company</label>
+                <label className="mb-1 block text-xs font-medium">About the company *</label>
                 <textarea
+                  required
                   rows={2}
                   value={comp.about}
                   onChange={(e) => setComp((c) => ({ ...c, about: e.target.value }))}
@@ -807,8 +986,9 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium">Office address</label>
+                <label className="mb-1 block text-xs font-medium">Office address *</label>
                 <input
+                  required
                   type="text"
                   value={comp.address}
                   onChange={(e) => setComp((c) => ({ ...c, address: e.target.value }))}
@@ -818,8 +998,9 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium">CIN or firm registration</label>
+                  <label className="mb-1 block text-xs font-medium">CIN or firm registration *</label>
                   <input
+                    required
                     type="text"
                     value={comp.cin}
                     onChange={(e) => setComp((c) => ({ ...c, cin: e.target.value }))}
@@ -828,8 +1009,9 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium">GSTIN</label>
+                  <label className="mb-1 block text-xs font-medium">GSTIN *</label>
                   <input
+                    required
                     type="text"
                     maxLength={15}
                     value={comp.gstin}
@@ -868,12 +1050,21 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
 
           {isEmployer && step === 3 && (
             <form
+              noValidate
               onSubmit={async (e) => {
                 e.preventDefault()
+                const err = validateCompStep(3)
+                if (err) {
+                  setSubmitError(err)
+                  return
+                }
                 setSubmitError('')
                 setSubmitting(true)
                 try {
-                  await onCompleteCompany(comp)
+                  await onCompleteCompany({
+                    ...comp,
+                    phone: normalizeIndianMobile(comp.phone),
+                  })
                 } catch (err) {
                   setSubmitError(err.message || 'Registration failed')
                 } finally {
