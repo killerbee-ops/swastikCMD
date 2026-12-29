@@ -17,6 +17,10 @@ import {
   isValidGstin,
   isValidIndianMobile,
   normalizeIndianMobile,
+  validateCompanyName,
+  validateContactRole,
+  validatePersonName,
+  validateStrongPassword,
 } from '../utils/helpers'
 
 export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onCompleteCompany }) {
@@ -91,15 +95,16 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
 
   const validateAgnStep = (s) => {
     if (s === 1) {
-      if (agn.fullName.trim().length < 2 || !/[a-zA-Z]{2,}/.test(agn.fullName)) {
-        return 'Enter your full name as printed on your discharge certificate'
-      }
+      const nameErr = validatePersonName(agn.fullName)
+      if (nameErr) return nameErr
       if (!isValidIndianMobile(agn.phone)) {
         return 'Enter a valid 10-digit Indian mobile number (starting with 6–9)'
       }
-      if (agn.password.length < 8) {
-        return 'Password must be at least 8 characters'
-      }
+      const pwErr = validateStrongPassword(agn.password, [
+        agn.fullName.split(/\s+/)[0],
+        normalizeIndianMobile(agn.phone),
+      ])
+      if (pwErr) return pwErr
       if (!agn.agreed || !agn.opsecConfirmed) {
         return 'Please accept both the DPDP Privacy Notice and OpSec terms to continue'
       }
@@ -156,21 +161,21 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
 
   const validateCompStep = (s) => {
     if (s === 1) {
-      if (comp.name.trim().length < 2) {
-        return 'Enter your registered company name'
-      }
-      if (comp.contactRole.trim().length < 2) {
-        return 'Enter your name and designation'
-      }
+      const compNameErr = validateCompanyName(comp.name)
+      if (compNameErr) return compNameErr
+      const contactErr = validateContactRole(comp.contactRole)
+      if (contactErr) return contactErr
       if (!isValidEmail(comp.email)) {
         return 'Enter a valid work email address'
       }
       if (!isValidIndianMobile(comp.phone)) {
         return 'Enter a valid 10-digit Indian mobile number (starting with 6–9)'
       }
-      if (comp.password.length < 8) {
-        return 'Password must be at least 8 characters'
-      }
+      const pwErr = validateStrongPassword(comp.password, [
+        comp.email.split('@')[0],
+        normalizeIndianMobile(comp.phone),
+      ])
+      if (pwErr) return pwErr
     }
     if (s === 2) {
       if (comp.about.trim().length < 10) {
@@ -349,9 +354,12 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                   minLength={8}
                   value={agn.password}
                   onChange={(e) => setAgn((a) => ({ ...a, password: e.target.value }))}
-                  placeholder="At least 8 characters"
+                  placeholder="8+ chars, A–Z, a–z, 0–9 & symbol (@#$!)"
                   className={theme.input}
                 />
+                <p className="mt-1 text-[11px] text-stone-500">
+                  Must include 8+ characters, uppercase, lowercase, number, and symbol (e.g., @, #, $, !).
+                </p>
               </div>
               <div className="space-y-2.5 border-t border-[#eceae2] pt-3">
                 <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-stone-700">
@@ -937,9 +945,12 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                   minLength={8}
                   value={comp.password}
                   onChange={(e) => setComp((c) => ({ ...c, password: e.target.value }))}
-                  placeholder="At least 8 characters"
+                  placeholder="8+ chars, A–Z, a–z, 0–9 & symbol (@#$!)"
                   className={theme.input}
                 />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Must include 8+ characters, uppercase, lowercase, number, and symbol (e.g., @, #, $, !).
+                </p>
               </div>
               <button type="submit" className={theme.primary}>
                 Register

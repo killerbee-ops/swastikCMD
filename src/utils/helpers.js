@@ -113,6 +113,117 @@ export function isValidGstin(value = '') {
   )
 }
 
+const JUNK_NAMES = new Set([
+  'asdf',
+  'qwerty',
+  'zxcv',
+  'test',
+  'demo',
+  'user',
+  'admin',
+  'name',
+  'none',
+  'null',
+  'fake',
+  'abc',
+  'xyz',
+  'unknown',
+  'no name',
+  'test user',
+  'test name',
+  'demo user',
+  'john doe',
+  'jane doe',
+])
+
+export function validatePersonName(value = '') {
+  const clean = String(value).trim().replace(/\s+/g, ' ')
+  if (!clean) return 'Enter your full name as printed on your discharge certificate'
+  if (/\d/.test(clean) || !/^[A-Za-z]+(?:[\s.'-]+[A-Za-z]+)*\.?$/.test(clean)) {
+    return 'Full name can contain only letters, spaces, dots, hyphens, or apostrophes (no numbers or symbols)'
+  }
+  const lettersOnly = clean.replace(/[^A-Za-z]/g, '')
+  if (lettersOnly.length < 4) {
+    return 'Enter your full name (at least 4 letters)'
+  }
+  if (/(.)\1{2,}/i.test(lettersOnly)) {
+    return 'Enter a real full name without repeated identical characters'
+  }
+  const words = clean.split(/\s+/).filter(Boolean)
+  if (words.length < 2) {
+    return 'Enter both your first and last name (as on your discharge certificate)'
+  }
+  const maxWordLetters = Math.max(...words.map((w) => w.replace(/[^A-Za-z]/g, '').length))
+  if (maxWordLetters < 2) {
+    return 'Enter your full name with a valid surname or first name'
+  }
+  const lower = clean.toLowerCase()
+  const lowerWords = words.map((w) => w.replace(/[^A-Za-z]/g, '').toLowerCase())
+  if (
+    JUNK_NAMES.has(lower) ||
+    lowerWords.every((w) => JUNK_NAMES.has(w)) ||
+    (words.length >= 2 && lowerWords.every((w) => w === lowerWords[0]))
+  ) {
+    return 'Please enter your genuine full name'
+  }
+  return ''
+}
+
+export function validateCompanyName(value = '') {
+  const clean = String(value).trim().replace(/\s+/g, ' ')
+  if (clean.length < 3 || !/^[A-Za-z0-9][A-Za-z0-9\s&.,'()/-]{2,99}$/.test(clean)) {
+    return 'Enter a valid registered company name (at least 3 characters)'
+  }
+  const lettersOnly = clean.replace(/[^A-Za-z]/g, '')
+  if (lettersOnly.length < 3 || /(.)\1{2,}/i.test(lettersOnly)) {
+    return 'Enter a real registered company name'
+  }
+  if (JUNK_NAMES.has(clean.toLowerCase())) {
+    return 'Please enter your genuine company name'
+  }
+  return ''
+}
+
+export function validateContactRole(value = '') {
+  const clean = String(value).trim().replace(/\s+/g, ' ')
+  if (/\d/.test(clean) || !/^[A-Za-z][A-Za-z\s.,'()/-]{2,79}$/.test(clean)) {
+    return 'Enter your name and designation using letters only (e.g., Ritu Verma, HR Manager)'
+  }
+  const lettersOnly = clean.replace(/[^A-Za-z]/g, '')
+  if (lettersOnly.length < 4 || /(.)\1{2,}/i.test(lettersOnly) || clean.split(/\s+/).length < 2) {
+    return 'Enter both your full name and designation (e.g., Ritu Verma, HR Manager)'
+  }
+  return ''
+}
+
+export function validateStrongPassword(password = '', contextValues = []) {
+  const pw = String(password || '')
+  if (pw.length < 8) return 'Password must be at least 8 characters long'
+  if (pw.length > 128) return 'Password must be 128 characters or fewer'
+  if (/\s/.test(pw)) return 'Password cannot contain spaces'
+  if (!/[A-Z]/.test(pw)) return 'Include at least 1 uppercase letter (A–Z) in your password'
+  if (!/[a-z]/.test(pw)) return 'Include at least 1 lowercase letter (a–z) in your password'
+  if (!/\d/.test(pw)) return 'Include at least 1 number (0–9) in your password'
+  if (!/[^A-Za-z0-9\s]/.test(pw)) {
+    return 'Include at least 1 special character (e.g., @, #, $, %, !, &) in your password'
+  }
+  if (/(.)\1{3,}/.test(pw)) {
+    return 'Password is too weak (avoid repeating the same character 4+ times)'
+  }
+  const lower = pw.toLowerCase()
+  const weakSeqs = ['123456', '654321', 'qwerty', 'abcdef', 'password', 'pass@123']
+  if (weakSeqs.some((seq) => lower === seq || (lower.includes(seq) && pw.length <= 10))) {
+    return 'Password is too common or easy to guess — choose a stronger passphrase'
+  }
+  for (const ctx of contextValues) {
+    const clean = String(ctx || '').trim().toLowerCase()
+    if (clean.length >= 4 && lower.includes(clean)) {
+      return 'Password should not contain your name, mobile number, or email'
+    }
+  }
+  return ''
+}
+
 export const SERVICE_WINGS = ['Indian Army', 'Indian Navy', 'Indian Air Force']
 export const TENURE_OPTIONS = ['4 years', '6 years']
 export const MEDICAL_CATEGORIES = ['SHAPE-1', 'SHAPE-2', 'Fit (Civilian)']

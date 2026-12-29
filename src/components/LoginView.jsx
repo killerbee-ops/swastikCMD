@@ -30,8 +30,8 @@ export default function LoginView({
       setError('Enter a valid 10-digit Indian mobile number or email address')
       return
     }
-    if (!password || password.length < 6) {
-      setError('Enter your password (at least 6 characters)')
+    if (!password || password.length < 8) {
+      setError('Enter a valid password (at least 8 characters)')
       return
     }
     setError('')

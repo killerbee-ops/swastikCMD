@@ -78,6 +78,52 @@ function isValidGstin(value = '') {
   )
 }
 
+function validatePersonName(value = '') {
+  const clean = String(value || '').trim().replace(/\s+/g, ' ')
+  if (!clean) return 'Enter your full name as printed on your discharge certificate'
+  if (/\d/.test(clean) || !/^[A-Za-z]+(?:[\s.'-]+[A-Za-z]+)*\.?$/.test(clean)) {
+    return 'Full name can contain only letters, spaces, dots, hyphens, or apostrophes (no numbers or symbols)'
+  }
+  const lettersOnly = clean.replace(/[^A-Za-z]/g, '')
+  if (lettersOnly.length < 4) return 'Enter your full name (at least 4 letters)'
+  if (/(.)\1{2,}/i.test(lettersOnly)) return 'Enter a real full name without repeated identical characters'
+  const words = clean.split(/\s+/).filter(Boolean)
+  if (words.length < 2) return 'Enter both your first and last name (as on your discharge certificate)'
+  const maxWordLetters = Math.max(...words.map((w) => w.replace(/[^A-Za-z]/g, '').length))
+  if (maxWordLetters < 2) return 'Enter your full name with a valid surname or first name'
+  const junk = new Set(['asdf', 'qwerty', 'zxcv', 'test', 'demo', 'user', 'admin', 'name', 'none', 'null', 'fake', 'abc', 'xyz', 'unknown'])
+  const lowerWords = words.map((w) => w.replace(/[^A-Za-z]/g, '').toLowerCase())
+  if (junk.has(clean.toLowerCase()) || lowerWords.every((w) => junk.has(w)) || (words.length >= 2 && lowerWords.every((w) => w === lowerWords[0]))) {
+    return 'Please enter your genuine full name'
+  }
+  return ''
+}
+
+function validateCompanyName(value = '') {
+  const clean = String(value || '').trim().replace(/\s+/g, ' ')
+  if (clean.length < 3 || !/^[A-Za-z0-9][A-Za-z0-9\s&.,'()/-]{2,99}$/.test(clean)) {
+    return 'Enter a valid registered company name (at least 3 characters)'
+  }
+  const lettersOnly = clean.replace(/[^A-Za-z]/g, '')
+  if (lettersOnly.length < 3 || /(.)\1{2,}/i.test(lettersOnly)) {
+    return 'Enter a real registered company name'
+  }
+  return ''
+}
+
+function validateStrongPassword(password = '') {
+  const pw = String(password || '')
+  if (pw.length < 8) return 'Password must be at least 8 characters long'
+  if (pw.length > 128) return 'Password must be 128 characters or fewer'
+  if (/\s/.test(pw)) return 'Password cannot contain spaces'
+  if (!/[A-Z]/.test(pw)) return 'Include at least 1 uppercase letter (A–Z) in your password'
+  if (!/[a-z]/.test(pw)) return 'Include at least 1 lowercase letter (a–z) in your password'
+  if (!/\d/.test(pw)) return 'Include at least 1 number (0–9) in your password'
+  if (!/[^A-Za-z0-9\s]/.test(pw)) return 'Include at least 1 special character (e.g., @, #, $, %, !, &) in your password'
+  if (/(.)\1{3,}/.test(pw)) return 'Password is too weak (avoid repeating the same character 4+ times)'
+  return ''
+}
+
 function normalizeIdentifier(value = '') {
   const clean = String(value || '').trim()
   if (isValidEmail(clean)) return clean.toLowerCase()
@@ -124,8 +170,8 @@ router.post('/login', (req, res) => {
   if (!isValidIdentifier(identifier)) {
     return res.status(400).json({ error: 'Enter a valid 10-digit Indian mobile number or email address' })
   }
-  if (String(password).length < 6) {
-    return res.status(400).json({ error: 'Password must be at least 6 characters' })
+  if (String(password).length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters' })
   }
 
   const user = findUserByIdentifier(identifier, portal || null)
@@ -225,10 +271,18 @@ router.post('/register/agniveer', (req, res) => {
   const dateOfBirth = String(body.dateOfBirth || '').trim()
   const bio = String(body.bio || '').trim()
 
-  if (fullName.length < 2 || !isValidIndianMobile(rawPhone) || password.length < 8) {
+  const nameErr = validatePersonName(fullName)
+  if (nameErr) {
+    return res.status(400).json({ error: nameErr })
+  }
+  if (!isValidIndianMobile(rawPhone)) {
     return res.status(400).json({
-      error: 'Valid full name (2+ chars), 10-digit Indian mobile number, and 8+ char password are required',
+      error: 'Valid 10-digit Indian mobile number (starting with 6–9) is required',
     })
+  }
+  const pwErr = validateStrongPassword(password)
+  if (pwErr) {
+    return res.status(400).json({ error: pwErr })
   }
   if (email && !isValidEmail(email)) {
     return res.status(400).json({ error: 'Enter a valid email address' })
@@ -379,10 +433,18 @@ router.post('/register/company', (req, res) => {
   const gstin = String(body.gstin || '').trim().toUpperCase()
   const about = String(body.about || '').trim()
 
-  if (name.length < 2 || !isValidEmail(email) || !isValidIndianMobile(rawPhone) || password.length < 8) {
+  const compNameErr = validateCompanyName(name)
+  if (compNameErr) {
+    return res.status(400).json({ error: compNameErr })
+  }
+  if (!isValidEmail(email) || !isValidIndianMobile(rawPhone)) {
     return res.status(400).json({
-      error: 'Valid company name (2+ chars), work email, 10-digit Indian mobile, and 8+ char password are required',
+      error: 'Valid work email and 10-digit Indian mobile number are required',
     })
+  }
+  const pwErr = validateStrongPassword(password)
+  if (pwErr) {
+    return res.status(400).json({ error: pwErr })
   }
   if (address.length < 5 || cin.length < 6 || !isValidGstin(gstin) || about.length < 5) {
     return res.status(400).json({
