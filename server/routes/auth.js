@@ -131,7 +131,7 @@ function normalizeIdentifier(value = '') {
   return clean.toLowerCase()
 }
 
-function findUserByIdentifier(identifier, role = null) {
+async function findUserByIdentifier(identifier, role = null) {
   const clean = String(identifier || '').trim()
   if (!clean) return null
   const lower = clean.toLowerCase()
@@ -151,18 +151,18 @@ function findUserByIdentifier(identifier, role = null) {
     .get(lower, digits, normMobile)
 }
 
-router.get('/catalog', (_req, res) => {
-  res.json(buildPublicCatalog())
+router.get('/catalog', async (_req, res) => {
+  res.json(await buildPublicCatalog())
 })
 
-router.get('/me', (req, res) => {
+router.get('/me', async (req, res) => {
   if (!req.user) {
-    return res.json({ authenticated: false, user: null, catalog: buildPublicCatalog() })
+    return res.json({ authenticated: false, user: null, catalog: await buildPublicCatalog() })
   }
-  return res.json({ authenticated: true, ...buildWorkspaceForUser(req.user) })
+  return res.json({ authenticated: true, ...(await buildWorkspaceForUser(req.user)) })
 })
 
-router.post('/login', (req, res) => {
+router.post('/login', async (req, res) => {
   const { identifier, password, portal } = req.body || {}
   if (!identifier || !password) {
     return res.status(400).json({ error: 'Mobile/email and password are required' })
@@ -174,17 +174,17 @@ router.post('/login', (req, res) => {
     return res.status(400).json({ error: 'Password must be at least 8 characters' })
   }
 
-  const user = findUserByIdentifier(identifier, portal || null)
+  const user = await findUserByIdentifier(identifier, portal || null)
   if (!user || !verifyPassword(password, user.password_hash)) {
     return res.status(401).json({ error: 'Invalid credentials for this portal' })
   }
 
   const token = signSessionToken({ userId: user.id, role: user.role })
   setSessionCookie(res, token)
-  return res.json({ authenticated: true, ...buildWorkspaceForUser(user) })
+  return res.json({ authenticated: true, ...(await buildWorkspaceForUser(user)) })
 })
 
-router.post('/otp/request', (req, res) => {
+router.post('/otp/request', async (req, res) => {
   const { identifier, portal } = req.body || {}
   if (!identifier || !String(identifier).trim()) {
     return res.status(400).json({ error: 'Mobile number or email is required' })
@@ -193,7 +193,7 @@ router.post('/otp/request', (req, res) => {
     return res.status(400).json({ error: 'Enter a valid 10-digit Indian mobile number or email address' })
   }
 
-  const user = findUserByIdentifier(identifier, portal || null)
+  const user = await findUserByIdentifier(identifier, portal || null)
   if (!user) {
     return res.status(404).json({ error: 'No registered account found for this mobile or email' })
   }
@@ -202,9 +202,11 @@ router.post('/otp/request', (req, res) => {
   const expiresAt = Date.now() + 10 * 60 * 1000
   const cleanId = normalizeIdentifier(identifier)
 
-  db.prepare(
-    'INSERT INTO otp_codes (id, identifier, role, code, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(generateId('otp'), cleanId, user.role, code, expiresAt, new Date().toISOString())
+  await db
+    .prepare(
+      'INSERT INTO otp_codes (id, identifier, role, code, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    )
+    .run(generateId('otp'), cleanId, user.role, code, expiresAt, new Date().toISOString())
 
   console.log(`[OTP] ${user.role} (${cleanId}) -> ${code}`)
 
@@ -217,7 +219,7 @@ router.post('/otp/request', (req, res) => {
   })
 })
 
-router.post('/otp/verify', (req, res) => {
+router.post('/otp/verify', async (req, res) => {
   const { identifier, otp, portal } = req.body || {}
   if (!identifier || !otp) {
     return res.status(400).json({ error: 'Identifier and OTP are required' })
@@ -229,37 +231,37 @@ router.post('/otp/verify', (req, res) => {
     return res.status(400).json({ error: 'Enter the 6-digit OTP code' })
   }
 
-  const user = findUserByIdentifier(identifier, portal || null)
+  const user = await findUserByIdentifier(identifier, portal || null)
   if (!user) {
     return res.status(404).json({ error: 'Account not found' })
   }
 
   const cleanId = normalizeIdentifier(identifier)
-  const otpRow = db
+  const otpRow = await db
     .prepare(
       'SELECT * FROM otp_codes WHERE identifier = ? AND role = ? AND used = 0 ORDER BY created_at DESC LIMIT 1',
     )
     .get(cleanId, user.role)
 
-  if (!otpRow || otpRow.expires_at < Date.now()) {
+  if (!otpRow || Number(otpRow.expires_at) < Date.now()) {
     return res.status(400).json({ error: 'OTP expired or not requested' })
   }
-  if (otpRow.attempts >= 5) {
+  if (Number(otpRow.attempts) >= 5) {
     return res.status(429).json({ error: 'Too many invalid attempts. Request a new OTP.' })
   }
 
   if (otpRow.code !== String(otp).trim()) {
-    db.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?').run(otpRow.id)
+    await db.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?').run(otpRow.id)
     return res.status(401).json({ error: 'Incorrect OTP code' })
   }
 
-  db.prepare('UPDATE otp_codes SET used = 1 WHERE id = ?').run(otpRow.id)
+  await db.prepare('UPDATE otp_codes SET used = 1 WHERE id = ?').run(otpRow.id)
   const token = signSessionToken({ userId: user.id, role: user.role })
   setSessionCookie(res, token)
-  return res.json({ authenticated: true, ...buildWorkspaceForUser(user) })
+  return res.json({ authenticated: true, ...(await buildWorkspaceForUser(user)) })
 })
 
-router.post('/register/agniveer', (req, res) => {
+router.post('/register/agniveer', async (req, res) => {
   const body = req.body || {}
   const fullName = String(body.fullName || '').trim()
   const rawPhone = String(body.phone || '').trim()
@@ -298,7 +300,7 @@ router.post('/register/agniveer', (req, res) => {
     })
   }
 
-  const existing = db
+  const existing = await db
     .prepare(
       "SELECT id FROM users WHERE REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') IN (?, ?) OR (email IS NOT NULL AND LOWER(email) = ?)",
     )
@@ -311,9 +313,11 @@ router.post('/register/agniveer', (req, res) => {
   const now = new Date().toISOString()
   const pwHash = hashPassword(password)
 
-  db.prepare(
-    'INSERT INTO users (id, role, email, phone, password_hash, language, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  ).run(userId, 'agniveer', email, phone, pwHash, 'English', now)
+  await db
+    .prepare(
+      'INSERT INTO users (id, role, email, phone, password_hash, language, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    )
+    .run(userId, 'agniveer', email, phone, pwHash, 'English', now)
 
   const prefs = {
     role: body.jobRole || '',
@@ -332,44 +336,50 @@ router.post('/register/agniveer', (req, res) => {
   }
 
   const serviceTail = String(Math.floor(1000 + Math.random() * 9000))
-  db.prepare(`
-    INSERT INTO agniveer_profiles (
-      user_id, full_name, wing, tenure, trade, service_code, batch_year,
-      location, date_of_birth, height_weight, languages, open_to_work,
-      availability, bio, training_json, job_preferences_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    userId,
-    fullName,
-    body.wing || 'Indian Army',
-    body.tenure || '4 years',
-    trade,
-    `AGN-•••• ${serviceTail}`,
-    body.tenure === '6 years' ? '2020–2026' : '2022–2026',
-    location,
-    dateOfBirth,
-    body.heightWeight || '',
-    body.languages || 'Hindi, English',
-    body.openToWork === false ? 0 : 1,
-    body.canJoinFrom || 'Immediate joining',
-    bio,
-    JSON.stringify(['Basic military training']),
-    JSON.stringify(prefs),
-  )
+  await db
+    .prepare(`
+      INSERT INTO agniveer_profiles (
+        user_id, full_name, wing, tenure, trade, service_code, batch_year,
+        location, date_of_birth, height_weight, languages, open_to_work,
+        availability, bio, training_json, job_preferences_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    .run(
+      userId,
+      fullName,
+      body.wing || 'Indian Army',
+      body.tenure || '4 years',
+      trade,
+      `AGN-•••• ${serviceTail}`,
+      body.tenure === '6 years' ? '2020–2026' : '2022–2026',
+      location,
+      dateOfBirth,
+      body.heightWeight || '',
+      body.languages || 'Hindi, English',
+      body.openToWork === false ? 0 : 1,
+      body.canJoinFrom || 'Immediate joining',
+      bio,
+      JSON.stringify(['Basic military training']),
+      JSON.stringify(prefs),
+    )
 
   if (body.habitsText && String(body.habitsText).trim()) {
     for (const h of String(body.habitsText).split(',').map((s) => s.trim()).filter(Boolean)) {
-      db.prepare(
-        'INSERT INTO habits (id, user_id, title, category, frequency, consistency, visible, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      ).run(generateId('hab'), userId, h, 'Discipline', 'Daily', 'Added at registration', 1, now)
+      await db
+        .prepare(
+          'INSERT INTO habits (id, user_id, title, category, frequency, consistency, visible, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(generateId('hab'), userId, h, 'Discipline', 'Daily', 'Added at registration', 1, now)
     }
   }
 
   if (body.skillsText && String(body.skillsText).trim()) {
     for (const s of String(body.skillsText).split(',').map((x) => x.trim()).filter(Boolean)) {
-      db.prepare(
-        'INSERT INTO abilities (id, user_id, title, category, level, visible, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      ).run(generateId('ab'), userId, s, 'Security', 'Intermediate', 1, now)
+      await db
+        .prepare(
+          'INSERT INTO abilities (id, user_id, title, category, level, visible, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(generateId('ab'), userId, s, 'Security', 'Intermediate', 1, now)
     }
   }
 
@@ -377,35 +387,37 @@ router.post('/register/agniveer', (req, res) => {
     for (const key of body.selectedDocs) {
       const meta = STANDARD_CHECKLIST_META[key]
       if (!meta) continue
-      db.prepare(`
-        INSERT INTO documents (
-          id, user_id, checklist_key, title, type, category, issuer, masked_number, status, issued_at, notes, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        generateId('doc'),
-        userId,
-        key,
-        meta.title,
-        meta.type,
-        meta.category,
-        'Pending upload',
-        '••••',
-        'In review',
-        now.slice(0, 10),
-        'Declared during registration — attach file for verification.',
-        now,
-      )
+      await db
+        .prepare(`
+          INSERT INTO documents (
+            id, user_id, checklist_key, title, type, category, issuer, masked_number, status, issued_at, notes, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        .run(
+          generateId('doc'),
+          userId,
+          key,
+          meta.title,
+          meta.type,
+          meta.category,
+          'Pending upload',
+          '••••',
+          'In review',
+          now.slice(0, 10),
+          'Declared during registration — attach file for verification.',
+          now,
+        )
     }
   }
 
-  recordConsent(
+  await recordConsent(
     userId,
     'agniveer',
     'dpdp_privacy_notice',
     'DPDP Act 2023 Itemised Notice & Consent for Employment Verification',
     req,
   )
-  recordConsent(
+  await recordConsent(
     userId,
     'agniveer',
     'opsec_and_masked_id',
@@ -413,15 +425,15 @@ router.post('/register/agniveer', (req, res) => {
     req,
   )
 
-  logActivity(userId, fullName, 'Registered new Agniveer profile with DPDP & OpSec consent', 'profile')
+  await logActivity(userId, fullName, 'Registered new Agniveer profile with DPDP & OpSec consent', 'profile')
 
-  const user = db.prepare('SELECT id, role, email, phone, language, created_at FROM users WHERE id = ?').get(userId)
+  const user = await db.prepare('SELECT id, role, email, phone, language, created_at FROM users WHERE id = ?').get(userId)
   const token = signSessionToken({ userId: user.id, role: user.role })
   setSessionCookie(res, token)
-  return res.status(201).json({ authenticated: true, ...buildWorkspaceForUser(user) })
+  return res.status(201).json({ authenticated: true, ...(await buildWorkspaceForUser(user)) })
 })
 
-router.post('/register/company', (req, res) => {
+router.post('/register/company', async (req, res) => {
   const body = req.body || {}
   const name = String(body.name || '').trim()
   const email = String(body.email || '').trim().toLowerCase()
@@ -457,7 +469,7 @@ router.post('/register/company', (req, res) => {
     })
   }
 
-  const existing = db
+  const existing = await db
     .prepare(
       "SELECT id FROM users WHERE LOWER(email) = ? OR REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') IN (?, ?)",
     )
@@ -477,53 +489,59 @@ router.post('/register/company', (req, res) => {
     .map((w) => w[0]?.toUpperCase() || '')
     .join('')
 
-  db.prepare(
-    'INSERT INTO users (id, role, email, phone, password_hash, language, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  ).run(userId, 'company', email, phone, pwHash, 'English', now)
+  await db
+    .prepare(
+      'INSERT INTO users (id, role, email, phone, password_hash, language, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    )
+    .run(userId, 'company', email, phone, pwHash, 'English', now)
 
-  db.prepare(`
-    INSERT INTO companies (
-      id, owner_user_id, name, industry, location, trust_tier, accent, initials,
-      description, employees, contact_email, cin, gstin, psara_number, psara_valid_until,
-      looking_for_json, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    companyId,
-    userId,
-    name,
-    body.industry || 'Security Services',
-    address,
-    'Pending review',
-    'bg-[#1f262c]',
-    compInitials || 'CO',
-    about,
-    '—',
-    email,
-    cin,
-    gstin,
-    body.psaraNumber || '',
-    body.psaraValidUntil || '',
-    JSON.stringify(['Ex-Agniveers', '4–6 yr tenure']),
-    now,
-  )
+  await db
+    .prepare(`
+      INSERT INTO companies (
+        id, owner_user_id, name, industry, location, trust_tier, accent, initials,
+        description, employees, contact_email, cin, gstin, psara_number, psara_valid_until,
+        looking_for_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    .run(
+      companyId,
+      userId,
+      name,
+      body.industry || 'Security Services',
+      address,
+      'Pending review',
+      'bg-[#1f262c]',
+      compInitials || 'CO',
+      about,
+      '—',
+      email,
+      cin,
+      gstin,
+      body.psaraNumber || '',
+      body.psaraValidUntil || '',
+      JSON.stringify(['Ex-Agniveers', '4–6 yr tenure']),
+      now,
+    )
 
   const docsStatus = body.docsStatus && typeof body.docsStatus === 'object' ? body.docsStatus : {}
   for (const [docKey, status] of Object.entries(docsStatus)) {
     if (!status) continue
-    db.prepare(`
-      INSERT INTO company_compliance_docs (id, company_id, doc_key, title, status, uploaded_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(generateId('cdoc'), companyId, docKey, COMPANY_DOC_TITLES[docKey] || docKey, 'Pending', now)
+    await db
+      .prepare(`
+        INSERT INTO company_compliance_docs (id, company_id, doc_key, title, status, uploaded_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `)
+      .run(generateId('cdoc'), companyId, docKey, COMPANY_DOC_TITLES[docKey] || docKey, 'Pending', now)
   }
 
-  recordConsent(
+  await recordConsent(
     userId,
     'company',
     'employer_fiduciary_dpdp',
     'DPDP Act 2023 Data Fiduciary & Purpose-Limitation Undertaking',
     req,
   )
-  recordConsent(
+  await recordConsent(
     userId,
     'company',
     'psara_fair_hiring',
@@ -531,12 +549,12 @@ router.post('/register/company', (req, res) => {
     req,
   )
 
-  logActivity(userId, name, 'Registered company and executed DPDP/PSARA compliance undertakings', 'profile')
+  await logActivity(userId, name, 'Registered company and executed DPDP/PSARA compliance undertakings', 'profile')
 
-  const user = db.prepare('SELECT id, role, email, phone, language, created_at FROM users WHERE id = ?').get(userId)
+  const user = await db.prepare('SELECT id, role, email, phone, language, created_at FROM users WHERE id = ?').get(userId)
   const token = signSessionToken({ userId: user.id, role: user.role })
   setSessionCookie(res, token)
-  return res.status(201).json({ authenticated: true, ...buildWorkspaceForUser(user) })
+  return res.status(201).json({ authenticated: true, ...(await buildWorkspaceForUser(user)) })
 })
 
 router.post('/logout', (_req, res) => {

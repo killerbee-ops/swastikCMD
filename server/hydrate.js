@@ -14,30 +14,31 @@ function isRequestActive(reqRow) {
   return reqRow.expires_at >= new Date().toISOString().slice(0, 10)
 }
 
-function formatCompanyRow(c) {
-  const roles = db
+async function formatCompanyRow(c) {
+  const rawRoles = await db
     .prepare('SELECT * FROM job_posts WHERE company_id = ? ORDER BY created_at DESC')
     .all(c.id)
-    .map((r) => ({
-      id: r.id,
-      title: r.title,
-      openings: r.openings,
-      location: r.location,
-      siteAddress: r.site_address,
-      salaryFrom: r.salary_from,
-      salaryTo: r.salary_to,
-      shifts: parseJson(r.shifts_json, ['Day']),
-      dutyHours: r.duty_hours,
-      weeklyOff: r.weekly_off,
-      facilities: parseJson(r.facilities_json, []),
-      jobType: r.job_type,
-      armedRole: r.armed_role,
-      fitnessReq: r.fitness_req,
-      joiningDate: r.joining_date,
-      tenurePref: r.tenure_pref,
-    }))
 
-  const compDocs = db
+  const roles = rawRoles.map((r) => ({
+    id: r.id,
+    title: r.title,
+    openings: r.openings,
+    location: r.location,
+    siteAddress: r.site_address,
+    salaryFrom: r.salary_from,
+    salaryTo: r.salary_to,
+    shifts: parseJson(r.shifts_json, ['Day']),
+    dutyHours: r.duty_hours,
+    weeklyOff: r.weekly_off,
+    facilities: parseJson(r.facilities_json, []),
+    jobType: r.job_type,
+    armedRole: r.armed_role,
+    fitnessReq: r.fitness_req,
+    joiningDate: r.joining_date,
+    tenurePref: r.tenure_pref,
+  }))
+
+  const compDocs = await db
     .prepare('SELECT * FROM company_compliance_docs WHERE company_id = ? ORDER BY uploaded_at DESC')
     .all(c.id)
 
@@ -110,97 +111,82 @@ function formatAppRow(a) {
   }
 }
 
-export function buildPublicCatalog() {
-  const companies = db
-    .prepare('SELECT * FROM companies ORDER BY created_at DESC')
-    .all()
-    .map(formatCompanyRow)
+export async function buildPublicCatalog() {
+  const companyRows = await db.prepare('SELECT * FROM companies ORDER BY created_at DESC').all()
+  const companies = await Promise.all(companyRows.map(formatCompanyRow))
 
-  const agnCount = db
+  const agnRow = await db
     .prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'agniveer'")
-    .get().count
+    .get()
 
   return {
     companies,
-    agniveerCount: agnCount,
+    agniveerCount: Number(agnRow?.count || 0),
   }
 }
 
-export function buildWorkspaceForUser(user) {
-  const allCompanies = db
-    .prepare('SELECT * FROM companies ORDER BY created_at DESC')
-    .all()
-    .map(formatCompanyRow)
+export async function buildWorkspaceForUser(user) {
+  const companyRows = await db.prepare('SELECT * FROM companies ORDER BY created_at DESC').all()
+  const allCompanies = await Promise.all(companyRows.map(formatCompanyRow))
 
   if (user.role === 'agniveer') {
-    const p = db.prepare('SELECT * FROM agniveer_profiles WHERE user_id = ?').get(user.id)
-    const docs = db
-      .prepare('SELECT * FROM documents WHERE user_id = ? ORDER BY created_at DESC')
-      .all(user.id)
-      .map((d) => ({
-        id: d.id,
-        checklistKey: d.checklist_key,
-        title: d.title,
-        type: d.type,
-        category: d.category,
-        issuer: d.issuer,
-        maskedNumber: d.masked_number,
-        status: d.status,
-        rejectionReason: d.rejection_reason || '',
-        issuedAt: d.issued_at,
-        expiresAt: d.expires_at,
-        fileName: d.file_name,
-        hasFile: Boolean(d.storage_path),
-        notes: d.notes,
-      }))
+    const [p, rawDocs, rawHabits, rawAbilities, rawRequests, rawApps, activityLog, consents, grievances] =
+      await Promise.all([
+        db.prepare('SELECT * FROM agniveer_profiles WHERE user_id = ?').get(user.id),
+        db.prepare('SELECT * FROM documents WHERE user_id = ? ORDER BY created_at DESC').all(user.id),
+        db.prepare('SELECT * FROM habits WHERE user_id = ? ORDER BY created_at DESC').all(user.id),
+        db.prepare('SELECT * FROM abilities WHERE user_id = ? ORDER BY created_at DESC').all(user.id),
+        db.prepare('SELECT * FROM consent_requests WHERE person_id = ? ORDER BY created_at DESC').all(user.id),
+        db.prepare('SELECT * FROM applications WHERE person_id = ? ORDER BY applied_at DESC').all(user.id),
+        db.prepare('SELECT * FROM activity_log WHERE user_id = ? OR user_id IS NULL ORDER BY timestamp DESC LIMIT 50').all(user.id),
+        db
+          .prepare(
+            'SELECT id, consent_type AS "consentType", consent_label AS "consentLabel", policy_version AS "policyVersion", status, accepted_at AS "acceptedAt", withdrawn_at AS "withdrawnAt" FROM consent_ledger WHERE user_id = ? ORDER BY accepted_at DESC',
+          )
+          .all(user.id),
+        db
+          .prepare(
+            'SELECT id, category, description, status, resolution_note AS "resolutionNote", created_at AS "createdAt", resolved_at AS "resolvedAt" FROM grievances WHERE user_id = ? ORDER BY created_at DESC',
+          )
+          .all(user.id),
+      ])
 
-    const habits = db
-      .prepare('SELECT * FROM habits WHERE user_id = ? ORDER BY created_at DESC')
-      .all(user.id)
-      .map((h) => ({
-        id: h.id,
-        title: h.title,
-        category: h.category,
-        frequency: h.frequency,
-        consistency: h.consistency,
-        note: h.note,
-        visible: Boolean(h.visible),
-      }))
+    const docs = rawDocs.map((d) => ({
+      id: d.id,
+      checklistKey: d.checklist_key,
+      title: d.title,
+      type: d.type,
+      category: d.category,
+      issuer: d.issuer,
+      maskedNumber: d.masked_number,
+      status: d.status,
+      rejectionReason: d.rejection_reason || '',
+      issuedAt: d.issued_at,
+      expiresAt: d.expires_at,
+      fileName: d.file_name,
+      hasFile: Boolean(d.storage_path),
+      notes: d.notes,
+    }))
 
-    const abilities = db
-      .prepare('SELECT * FROM abilities WHERE user_id = ? ORDER BY created_at DESC')
-      .all(user.id)
-      .map((a) => ({
-        id: a.id,
-        title: a.title,
-        category: a.category,
-        level: a.level,
-        note: a.note,
-        linkedDocId: a.linked_doc_id,
-        visible: Boolean(a.visible),
-      }))
+    const habits = rawHabits.map((h) => ({
+      id: h.id,
+      title: h.title,
+      category: h.category,
+      frequency: h.frequency,
+      consistency: h.consistency,
+      note: h.note,
+      visible: Boolean(h.visible),
+    }))
 
-    const requests = db
-      .prepare('SELECT * FROM consent_requests WHERE person_id = ? ORDER BY created_at DESC')
-      .all(user.id)
-      .map(formatRequestRow)
-
-    const applications = db
-      .prepare('SELECT * FROM applications WHERE person_id = ? ORDER BY applied_at DESC')
-      .all(user.id)
-      .map(formatAppRow)
-
-    const activityLog = db
-      .prepare('SELECT * FROM activity_log WHERE user_id = ? OR user_id IS NULL ORDER BY timestamp DESC LIMIT 50')
-      .all(user.id)
-
-    const consents = db
-      .prepare('SELECT id, consent_type AS consentType, consent_label AS consentLabel, policy_version AS policyVersion, status, accepted_at AS acceptedAt, withdrawn_at AS withdrawnAt FROM consent_ledger WHERE user_id = ? ORDER BY accepted_at DESC')
-      .all(user.id)
-
-    const grievances = db
-      .prepare('SELECT id, category, description, status, resolution_note AS resolutionNote, created_at AS createdAt, resolved_at AS resolvedAt FROM grievances WHERE user_id = ? ORDER BY created_at DESC')
-      .all(user.id)
+    const abilities = rawAbilities.map((a) => ({
+      id: a.id,
+      title: a.title,
+      category: a.category,
+      level: a.level,
+      note: a.note,
+      linkedDocId: a.linked_doc_id,
+      visible: Boolean(a.visible),
+    }))
 
     return {
       user: { id: user.id, role: user.role, email: user.email, phone: user.phone },
@@ -240,8 +226,8 @@ export function buildWorkspaceForUser(user) {
       habits,
       abilities,
       companies: allCompanies,
-      requests,
-      applications,
+      requests: rawRequests.map(formatRequestRow),
+      applications: rawApps.map(formatAppRow),
       activityLog,
       consents,
       grievances,
@@ -253,11 +239,31 @@ export function buildWorkspaceForUser(user) {
       allCompanies.find((c) => c.ownerUserId === user.id) || allCompanies[0] || null
     const companyId = ownedCompany?.id || ''
 
-    const companyRequests = db
-      .prepare('SELECT * FROM consent_requests WHERE company_id = ? ORDER BY created_at DESC')
-      .all(companyId)
-      .map(formatRequestRow)
+    const [rawReqs, rawProfiles, shortlistRows, rawApps, consents, grievances] = await Promise.all([
+      db.prepare('SELECT * FROM consent_requests WHERE company_id = ? ORDER BY created_at DESC').all(companyId),
+      db
+        .prepare(`
+          SELECT p.*, u.email, u.phone
+          FROM agniveer_profiles p
+          JOIN users u ON u.id = p.user_id
+          ORDER BY p.full_name ASC
+        `)
+        .all(),
+      db.prepare('SELECT person_id FROM shortlists WHERE company_id = ?').all(companyId),
+      db.prepare('SELECT * FROM applications WHERE company_id = ? ORDER BY applied_at DESC').all(companyId),
+      db
+        .prepare(
+          'SELECT id, consent_type AS "consentType", consent_label AS "consentLabel", policy_version AS "policyVersion", status, accepted_at AS "acceptedAt", withdrawn_at AS "withdrawnAt" FROM consent_ledger WHERE user_id = ? ORDER BY accepted_at DESC',
+        )
+        .all(user.id),
+      db
+        .prepare(
+          'SELECT id, category, description, status, resolution_note AS "resolutionNote", created_at AS "createdAt", resolved_at AS "resolvedAt" FROM grievances WHERE user_id = ? ORDER BY created_at DESC',
+        )
+        .all(user.id),
+    ])
 
+    const companyRequests = rawReqs.map(formatRequestRow)
     const approvedMap = new Map()
     for (const r of companyRequests) {
       if (r.status === 'Approved' && (!r.expiresAt || r.expiresAt >= new Date().toISOString().slice(0, 10))) {
@@ -266,53 +272,43 @@ export function buildWorkspaceForUser(user) {
       }
     }
 
-    const candidates = db
-      .prepare(`
-        SELECT p.*, u.email, u.phone
-        FROM agniveer_profiles p
-        JOIN users u ON u.id = p.user_id
-        ORDER BY p.full_name ASC
-      `)
-      .all()
-      .map((p) => {
+    const candidates = await Promise.all(
+      rawProfiles.map(async (p) => {
         const unlockedSet = approvedMap.get(p.user_id) || new Set()
-        const docs = db
-          .prepare('SELECT * FROM documents WHERE user_id = ? ORDER BY created_at DESC')
-          .all(p.user_id)
-          .map((d) => {
-            const unlocked = unlockedSet.has(d.id)
-            return {
-              id: d.id,
-              title: d.title,
-              category: d.category,
-              status: d.status,
-              unlocked,
-              issuer: unlocked ? d.issuer : null,
-              maskedNumber: unlocked ? d.masked_number : null,
-              hasFile: unlocked ? Boolean(d.storage_path) : false,
-            }
-          })
+        const [rawDocs, rawHabits, rawAbilities] = await Promise.all([
+          db.prepare('SELECT * FROM documents WHERE user_id = ? ORDER BY created_at DESC').all(p.user_id),
+          db.prepare('SELECT * FROM habits WHERE user_id = ? AND visible = 1 ORDER BY created_at DESC').all(p.user_id),
+          db.prepare('SELECT * FROM abilities WHERE user_id = ? AND visible = 1 ORDER BY created_at DESC').all(p.user_id),
+        ])
 
-        const visibleHabits = db
-          .prepare('SELECT * FROM habits WHERE user_id = ? AND visible = 1 ORDER BY created_at DESC')
-          .all(p.user_id)
-          .map((h) => ({
-            id: h.id,
-            title: h.title,
-            category: h.category,
-            frequency: h.frequency,
-            consistency: h.consistency,
-          }))
+        const docs = rawDocs.map((d) => {
+          const unlocked = unlockedSet.has(d.id)
+          return {
+            id: d.id,
+            title: d.title,
+            category: d.category,
+            status: d.status,
+            unlocked,
+            issuer: unlocked ? d.issuer : null,
+            maskedNumber: unlocked ? d.masked_number : null,
+            hasFile: unlocked ? Boolean(d.storage_path) : false,
+          }
+        })
 
-        const visibleAbilities = db
-          .prepare('SELECT * FROM abilities WHERE user_id = ? AND visible = 1 ORDER BY created_at DESC')
-          .all(p.user_id)
-          .map((a) => ({
-            id: a.id,
-            title: a.title,
-            category: a.category,
-            level: a.level,
-          }))
+        const visibleHabits = rawHabits.map((h) => ({
+          id: h.id,
+          title: h.title,
+          category: h.category,
+          frequency: h.frequency,
+          consistency: h.consistency,
+        }))
+
+        const visibleAbilities = rawAbilities.map((a) => ({
+          id: a.id,
+          title: a.title,
+          category: a.category,
+          level: a.level,
+        }))
 
         const prefs = parseJson(p.job_preferences_json, {})
 
@@ -336,25 +332,8 @@ export function buildWorkspaceForUser(user) {
           habits: visibleHabits,
           abilities: visibleAbilities,
         }
-      })
-
-    const shortlistedIds = db
-      .prepare('SELECT person_id FROM shortlists WHERE company_id = ?')
-      .all(companyId)
-      .map((s) => s.person_id)
-
-    const companyApps = db
-      .prepare('SELECT * FROM applications WHERE company_id = ? ORDER BY applied_at DESC')
-      .all(companyId)
-      .map(formatAppRow)
-
-    const consents = db
-      .prepare('SELECT id, consent_type AS consentType, consent_label AS consentLabel, policy_version AS policyVersion, status, accepted_at AS acceptedAt, withdrawn_at AS withdrawnAt FROM consent_ledger WHERE user_id = ? ORDER BY accepted_at DESC')
-      .all(user.id)
-
-    const grievances = db
-      .prepare('SELECT id, category, description, status, resolution_note AS resolutionNote, created_at AS createdAt, resolved_at AS resolvedAt FROM grievances WHERE user_id = ? ORDER BY created_at DESC')
-      .all(user.id)
+      }),
+    )
 
     return {
       user: { id: user.id, role: user.role, email: user.email, phone: user.phone },
@@ -363,101 +342,104 @@ export function buildWorkspaceForUser(user) {
       company: ownedCompany,
       companies: allCompanies,
       candidates,
-      shortlists: { [companyId]: shortlistedIds },
+      shortlists: { [companyId]: shortlistRows.map((s) => s.person_id) },
       requests: companyRequests,
-      applications: companyApps,
+      applications: rawApps.map(formatAppRow),
       consents,
       grievances,
     }
   }
 
-  // Admin role
   return {
     user: { id: user.id, role: user.role, email: user.email, phone: user.phone },
     companies: allCompanies,
-    ...buildAdminQueue(),
+    ...(await buildAdminQueue()),
   }
 }
 
-export function buildAdminQueue() {
-  const agniveerDocs = db
-    .prepare(`
-      SELECT d.*, p.full_name AS owner_name, p.wing, p.tenure
-      FROM documents d
-      JOIN agniveer_profiles p ON p.user_id = d.user_id
-      ORDER BY CASE WHEN d.status IN ('In review', 'Pending') THEN 0 ELSE 1 END, d.created_at DESC
-    `)
-    .all()
-    .map((d) => ({
-      id: d.id,
-      kind: 'agniveer_doc',
-      ownerName: d.owner_name,
-      meta: `${d.wing} · ${d.tenure}`,
-      title: d.title,
-      issuer: d.issuer,
-      maskedNumber: d.masked_number,
-      fileName: d.file_name,
-      hasFile: Boolean(d.storage_path),
-      status: d.status,
-      rejectionReason: d.rejection_reason || '',
-      createdAt: d.created_at,
-    }))
+export async function buildAdminQueue() {
+  const [rawAgnDocs, rawCompDocs, rawReports, grievances] = await Promise.all([
+    db
+      .prepare(`
+        SELECT d.*, p.full_name AS owner_name, p.wing, p.tenure
+        FROM documents d
+        JOIN agniveer_profiles p ON p.user_id = d.user_id
+        ORDER BY CASE WHEN d.status IN ('In review', 'Pending') THEN 0 ELSE 1 END, d.created_at DESC
+      `)
+      .all(),
+    db
+      .prepare(`
+        SELECT cd.*, c.name AS company_name, c.cin, c.gstin, c.psara_number
+        FROM company_compliance_docs cd
+        JOIN companies c ON c.id = cd.company_id
+        ORDER BY CASE WHEN cd.status = 'Pending' THEN 0 ELSE 1 END, cd.uploaded_at DESC
+      `)
+      .all(),
+    db
+      .prepare(`
+        SELECT r.*, c.name AS company_name
+        FROM job_reports r
+        JOIN companies c ON c.id = r.company_id
+        ORDER BY CASE WHEN r.status = 'Pending' THEN 0 ELSE 1 END, r.created_at DESC
+      `)
+      .all(),
+    db
+      .prepare(
+        "SELECT id, user_id AS \"userId\", name, contact, category, description, status, resolution_note AS \"resolutionNote\", created_at AS \"createdAt\", resolved_at AS \"resolvedAt\" FROM grievances ORDER BY CASE WHEN status = 'Open' THEN 0 ELSE 1 END, created_at DESC",
+      )
+      .all(),
+  ])
 
-  const companyDocs = db
-    .prepare(`
-      SELECT cd.*, c.name AS company_name, c.cin, c.gstin, c.psara_number
-      FROM company_compliance_docs cd
-      JOIN companies c ON c.id = cd.company_id
-      ORDER BY CASE WHEN cd.status = 'Pending' THEN 0 ELSE 1 END, cd.uploaded_at DESC
-    `)
-    .all()
-    .map((d) => ({
-      id: d.id,
-      kind: 'company_doc',
-      companyId: d.company_id,
-      companyName: d.company_name,
-      cin: d.cin,
-      gstin: d.gstin,
-      psaraNumber: d.psara_number,
-      docKey: d.doc_key,
-      title: d.title,
-      fileName: d.file_name || '',
-      hasFile: Boolean(d.storage_path),
-      status: d.status,
-      rejectionReason: d.rejection_reason || '',
-      uploadedAt: d.uploaded_at,
-    }))
+  const agniveerDocs = rawAgnDocs.map((d) => ({
+    id: d.id,
+    kind: 'agniveer_doc',
+    ownerName: d.owner_name,
+    meta: `${d.wing} · ${d.tenure}`,
+    title: d.title,
+    issuer: d.issuer,
+    maskedNumber: d.masked_number,
+    fileName: d.file_name,
+    hasFile: Boolean(d.storage_path),
+    status: d.status,
+    rejectionReason: d.rejection_reason || '',
+    createdAt: d.created_at,
+  }))
 
-  const reports = db
-    .prepare(`
-      SELECT r.*, c.name AS company_name
-      FROM job_reports r
-      JOIN companies c ON c.id = r.company_id
-      ORDER BY CASE WHEN r.status = 'Pending' THEN 0 ELSE 1 END, r.created_at DESC
-    `)
-    .all()
-    .map((r) => ({
-      id: r.id,
-      roleId: r.role_id,
-      companyId: r.company_id,
-      companyName: r.company_name,
-      roleTitle: r.role_title,
-      reason: r.reason,
-      details: r.details,
-      reportedBy: r.reported_by,
-      createdAt: r.created_at,
-      status: r.status,
-    }))
+  const companyDocs = rawCompDocs.map((d) => ({
+    id: d.id,
+    kind: 'company_doc',
+    companyId: d.company_id,
+    companyName: d.company_name,
+    cin: d.cin,
+    gstin: d.gstin,
+    psaraNumber: d.psara_number,
+    docKey: d.doc_key,
+    title: d.title,
+    fileName: d.file_name || '',
+    hasFile: Boolean(d.storage_path),
+    status: d.status,
+    rejectionReason: d.rejection_reason || '',
+    uploadedAt: d.uploaded_at,
+  }))
 
-  const grievances = db
-    .prepare('SELECT id, user_id AS userId, name, contact, category, description, status, resolution_note AS resolutionNote, created_at AS createdAt, resolved_at AS resolvedAt FROM grievances ORDER BY CASE WHEN status = \'Open\' THEN 0 ELSE 1 END, created_at DESC')
-    .all()
+  const reports = rawReports.map((r) => ({
+    id: r.id,
+    roleId: r.role_id,
+    companyId: r.company_id,
+    companyName: r.company_name,
+    roleTitle: r.role_title,
+    reason: r.reason,
+    details: r.details,
+    reportedBy: r.reported_by,
+    createdAt: r.created_at,
+    status: r.status,
+  }))
 
   return { agniveerDocs, companyDocs, reports, grievances }
 }
 
-export function canCompanyAccessDoc(companyId, personId, docId) {
-  const reqs = db
+export async function canCompanyAccessDoc(companyId, personId, docId) {
+  const reqs = await db
     .prepare('SELECT * FROM consent_requests WHERE company_id = ? AND person_id = ? AND status = ?')
     .all(companyId, personId, 'Approved')
   for (const r of reqs) {

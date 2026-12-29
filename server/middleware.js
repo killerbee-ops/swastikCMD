@@ -1,7 +1,6 @@
-import path from 'node:path'
 import multer from 'multer'
-import { db, UPLOADS_DIR } from './db.js'
-import { parseCookies, SESSION_COOKIE, verifySessionToken, generateId } from './auth.js'
+import { db } from './db.js'
+import { parseCookies, SESSION_COOKIE, verifySessionToken } from './auth.js'
 
 const ALLOWED_MIMES = new Set([
   'application/pdf',
@@ -11,19 +10,8 @@ const ALLOWED_MIMES = new Set([
   'image/webp',
 ])
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, UPLOADS_DIR)
-  },
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase() || '.bin'
-    const safeExt = ['.pdf', '.png', '.jpg', '.jpeg', '.webp'].includes(ext) ? ext : '.bin'
-    cb(null, `${generateId('file')}${safeExt}`)
-  },
-})
-
 export const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (!file.mimetype || ALLOWED_MIMES.has(file.mimetype.toLowerCase())) {
@@ -34,7 +22,7 @@ export const upload = multer({
   },
 })
 
-export function attachUser(req, _res, next) {
+export async function attachUser(req, _res, next) {
   const cookies = parseCookies(req)
   const token = cookies[SESSION_COOKIE]
   const payload = verifySessionToken(token)
@@ -42,7 +30,7 @@ export function attachUser(req, _res, next) {
     req.user = null
     return next()
   }
-  const user = db
+  const user = await db
     .prepare('SELECT id, role, email, phone, language, created_at FROM users WHERE id = ?')
     .get(payload.userId)
   req.user = user || null

@@ -1,0 +1,116 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { createClient } from '@supabase/supabase-js'
+import { DB_MODE, UPLOADS_DIR, db } from './db.js'
+import { generateId } from './auth.js'
+
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || ''
+const BUCKET_NAME = process.env.SUPABASE_STORAGE_BUCKET || 'swastik-docs'
+
+const supabase =
+  SUPABASE_URL && SUPABASE_KEY
+    ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } })
+    : null
+
+export const STORAGE_MODE = supabase
+  ? 'supabase-storage'
+  : DB_MODE === 'postgres'
+    ? 'postgres-bytea'
+    : 'local-disk'
+
+let bucketEnsured = false
+
+async function ensurePrivateBucket() {
+  if (!supabase || bucketEnsured) return
+  const { data: buckets, error } = await supabase.storage.listBuckets()
+  if (!error && Array.isArray(buckets) && !buckets.some((b) => b.name === BUCKET_NAME)) {
+    await supabase.storage.createBucket(BUCKET_NAME, {
+      public: false,
+      fileSizeLimit: 10 * 1024 * 1024,
+      allowedMimeTypes: ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'],
+    })
+  }
+  bucketEnsured = true
+}
+
+function buildStorageKey(file) {
+  const ext = path.extname(file.originalname || '').toLowerCase() || '.bin'
+  const safeExt = ['.pdf', '.png', '.jpg', '.jpeg', '.webp'].includes(ext) ? ext : '.bin'
+  return `${generateId('file')}${safeExt}`
+}
+
+export async function saveUploadedFile(file) {
+  if (!file || !file.buffer) return null
+  const storagePath = buildStorageKey(file)
+  const mimeType = file.mimetype || 'application/octet-stream'
+
+  if (supabase) {
+    await ensurePrivateBucket()
+    const { error } = await supabase.storage
+      .from(BUCKET_NAME)
+      .upload(storagePath, file.buffer, { contentType: mimeType, upsert: true })
+    if (error) {
+      throw new Error(`Supabase Storage upload failed: ${error.message}`)
+    }
+    return storagePath
+  }
+
+  if (DB_MODE === 'postgres') {
+    await db
+      .prepare(`
+        INSERT INTO file_blobs (storage_path, mime_type, data, created_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT (storage_path) DO UPDATE SET mime_type = EXCLUDED.mime_type, data = EXCLUDED.data
+      `)
+      .run(storagePath, mimeType, file.buffer, new Date().toISOString())
+    return storagePath
+  }
+
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true })
+  fs.writeFileSync(path.join(UPLOADS_DIR, storagePath), file.buffer)
+  return storagePath
+}
+
+export async function readStoredFile(storagePath) {
+  if (!storagePath) return null
+  const key = path.basename(storagePath)
+
+  if (supabase) {
+    const { data, error } = await supabase.storage.from(BUCKET_NAME).download(key)
+    if (!error && data) {
+      const arrayBuf = await data.arrayBuffer()
+      return Buffer.from(arrayBuf)
+    }
+  }
+
+  if (DB_MODE === 'postgres') {
+    const row = await db.prepare('SELECT data FROM file_blobs WHERE storage_path = ?').get(key)
+    if (row?.data) {
+      return Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data)
+    }
+    return null
+  }
+
+  const absPath = path.join(UPLOADS_DIR, key)
+  if (!fs.existsSync(absPath)) return null
+  return fs.readFileSync(absPath)
+}
+
+export async function deleteStoredFile(storagePath) {
+  if (!storagePath) return
+  const key = path.basename(storagePath)
+
+  if (supabase) {
+    await supabase.storage.from(BUCKET_NAME).remove([key]).catch(() => {})
+    return
+  }
+
+  if (DB_MODE === 'postgres') {
+    await db.prepare('DELETE FROM file_blobs WHERE storage_path = ?').run(key)
+    return
+  }
+
+  const absPath = path.join(UPLOADS_DIR, key)
+  if (fs.existsSync(absPath)) fs.unlinkSync(absPath)
+}

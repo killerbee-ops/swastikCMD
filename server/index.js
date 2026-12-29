@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
-import './db.js'
+import { DB_MODE, ensureDbReady } from './db.js'
+import { STORAGE_MODE } from './storage.js'
 import { attachUser } from './middleware.js'
 import authRoutes from './routes/auth.js'
 import agniveerRoutes from './routes/agniveer.js'
@@ -18,10 +19,16 @@ const app = express()
 const PORT = Number(process.env.PORT) || 3001
 
 app.use(express.json({ limit: '2mb' }))
+
+app.use(async (_req, _res, next) => {
+  await ensureDbReady()
+  next()
+})
+
 app.use(attachUser)
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'swastik-cmd-api' })
+  res.json({ ok: true, service: 'swastik-cmd-api', db: DB_MODE, storage: STORAGE_MODE })
 })
 
 app.use('/api/auth', authRoutes)
@@ -44,9 +51,16 @@ if (!process.env.VERCEL) {
     })
   }
 
-  app.listen(PORT, () => {
-    console.log(`SWASTIK CMD API listening on http://localhost:${PORT}`)
-  })
+  ensureDbReady()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`SWASTIK CMD API listening on http://localhost:${PORT} [${DB_MODE} / ${STORAGE_MODE}]`)
+      })
+    })
+    .catch((err) => {
+      console.error('Failed to initialize database:', err)
+      process.exit(1)
+    })
 }
 
 export default app

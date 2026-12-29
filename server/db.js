@@ -2,9 +2,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
+import pg from 'pg'
 import { hashPassword, generateId } from './auth.js'
 
+const { Pool } = pg
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+export const POLICY_VERSION = '2026.1-IN'
 export const DATA_DIR = process.env.VERCEL
   ? '/tmp/swastik-data'
   : path.join(__dirname, 'data')
@@ -12,16 +16,100 @@ export const UPLOADS_DIR = process.env.VERCEL
   ? '/tmp/swastik-uploads'
   : path.join(__dirname, 'uploads')
 
-fs.mkdirSync(DATA_DIR, { recursive: true })
-fs.mkdirSync(UPLOADS_DIR, { recursive: true })
+const RAW_PG_URL =
+  process.env.POSTGRES_URL ||
+  process.env.POSTGRES_URL_NON_POOLING ||
+  process.env.DATABASE_URL ||
+  process.env.SUPABASE_DB_URL ||
+  process.env.POSTGRES_PRISMA_URL ||
+  ''
 
-export const DB_PATH = path.join(DATA_DIR, 'swastik.db')
-export const db = new DatabaseSync(DB_PATH)
+export const DB_MODE = RAW_PG_URL ? 'postgres' : 'sqlite'
 
-db.exec('PRAGMA journal_mode = WAL;')
-db.exec('PRAGMA foreign_keys = ON;')
+function buildPgPoolConfig(connStr) {
+  try {
+    const parsed = new URL(connStr)
+    const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'
+    parsed.searchParams.delete('sslmode')
+    parsed.searchParams.delete('supa')
+    return {
+      connectionString: parsed.toString(),
+      max: 5,
+      idleTimeoutMillis: 10000,
+      connectionTimeoutMillis: 10000,
+      ssl: isLocal ? false : { rejectUnauthorized: false },
+    }
+  } catch {
+    return {
+      connectionString: connStr,
+      max: 5,
+      idleTimeoutMillis: 10000,
+      connectionTimeoutMillis: 10000,
+      ssl: { rejectUnauthorized: false },
+    }
+  }
+}
 
-db.exec(`
+function toPgPlaceholders(sql) {
+  let idx = 0
+  return sql.replace(/\?/g, () => `$${++idx}`)
+}
+
+let pool = null
+let sqliteDb = null
+
+if (DB_MODE === 'postgres') {
+  pool = new Pool(buildPgPoolConfig(RAW_PG_URL))
+} else {
+  fs.mkdirSync(DATA_DIR, { recursive: true })
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true })
+  sqliteDb = new DatabaseSync(path.join(DATA_DIR, 'swastik.db'))
+  sqliteDb.exec('PRAGMA journal_mode = WAL;')
+  sqliteDb.exec('PRAGMA foreign_keys = ON;')
+}
+
+export const db = {
+  prepare(sql) {
+    if (DB_MODE === 'postgres') {
+      const pgSql = toPgPlaceholders(sql)
+      return {
+        async get(...params) {
+          const res = await pool.query(pgSql, params)
+          return res.rows[0]
+        },
+        async all(...params) {
+          const res = await pool.query(pgSql, params)
+          return res.rows
+        },
+        async run(...params) {
+          const res = await pool.query(pgSql, params)
+          return { changes: res.rowCount ?? 0 }
+        },
+      }
+    }
+    const stmt = sqliteDb.prepare(sql)
+    return {
+      async get(...params) {
+        return stmt.get(...params)
+      },
+      async all(...params) {
+        return stmt.all(...params)
+      },
+      async run(...params) {
+        return stmt.run(...params)
+      },
+    }
+  },
+  async exec(sql) {
+    if (DB_MODE === 'postgres') {
+      await pool.query(sql)
+    } else {
+      sqliteDb.exec(sql)
+    }
+  },
+}
+
+const PG_SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     role TEXT NOT NULL CHECK (role IN ('agniveer', 'company', 'admin')),
@@ -37,7 +125,7 @@ db.exec(`
     identifier TEXT NOT NULL,
     role TEXT NOT NULL,
     code TEXT NOT NULL,
-    expires_at INTEGER NOT NULL,
+    expires_at BIGINT NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
     used INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
@@ -257,45 +345,82 @@ db.exec(`
     created_at TEXT NOT NULL,
     resolved_at TEXT
   );
-`)
 
-// Safe additive migration for existing SQLite databases
-try {
-  db.exec("ALTER TABLE agniveer_profiles ADD COLUMN nominee_name TEXT NOT NULL DEFAULT '';")
-} catch {}
-try {
-  db.exec("ALTER TABLE agniveer_profiles ADD COLUMN nominee_contact TEXT NOT NULL DEFAULT '';")
-} catch {}
+  CREATE TABLE IF NOT EXISTS file_blobs (
+    storage_path TEXT PRIMARY KEY,
+    mime_type TEXT,
+    data ${DB_MODE === 'postgres' ? 'BYTEA' : 'BLOB'} NOT NULL,
+    created_at TEXT NOT NULL
+  );
+`
 
-export const POLICY_VERSION = '2026.1-IN'
+const PG_INDEXES_AND_RLS_SQL = `
+  CREATE INDEX IF NOT EXISTS idx_otp_lookup ON otp_codes (identifier, role, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_documents_user ON documents (user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_habits_user ON habits (user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_abilities_user ON abilities (user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_companies_owner ON companies (owner_user_id);
+  CREATE INDEX IF NOT EXISTS idx_company_docs_company ON company_compliance_docs (company_id, uploaded_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_job_posts_company ON job_posts (company_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_requests_company ON consent_requests (company_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_requests_person ON consent_requests (person_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_apps_person ON applications (person_id, applied_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_apps_company ON applications (company_id, applied_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_activity_user ON activity_log (user_id, timestamp DESC);
+  CREATE INDEX IF NOT EXISTS idx_consent_user ON consent_ledger (user_id, accepted_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_grievances_user ON grievances (user_id, created_at DESC);
 
-export function recordConsent(userId, role, consentType, consentLabel, req = null) {
+  ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE otp_codes ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE agniveer_profiles ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE habits ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE abilities ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE companies ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE company_compliance_docs ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE job_posts ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE shortlists ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE consent_requests ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE applications ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE job_reports ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE activity_log ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE consent_ledger ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE grievances ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE file_blobs ENABLE ROW LEVEL SECURITY;
+`
+
+export async function recordConsent(userId, role, consentType, consentLabel, req = null) {
   const ip =
     req?.headers?.['x-forwarded-for']?.split(',')[0]?.trim() ||
     req?.socket?.remoteAddress ||
     'local'
   const ua = String(req?.headers?.['user-agent'] || '').slice(0, 160)
-  db.prepare(`
-    INSERT INTO consent_ledger (
-      id, user_id, role, consent_type, consent_label, policy_version, status, accepted_at, ip_address, user_agent
-    ) VALUES (?, ?, ?, ?, ?, ?, 'granted', ?, ?, ?)
-  `).run(
-    generateId('cns'),
-    userId,
-    role,
-    consentType,
-    consentLabel,
-    POLICY_VERSION,
-    new Date().toISOString(),
-    ip,
-    ua,
-  )
+  await db
+    .prepare(`
+      INSERT INTO consent_ledger (
+        id, user_id, role, consent_type, consent_label, policy_version, status, accepted_at, ip_address, user_agent
+      ) VALUES (?, ?, ?, ?, ?, ?, 'granted', ?, ?, ?)
+      ON CONFLICT (id) DO NOTHING
+    `)
+    .run(
+      generateId('cns'),
+      userId,
+      role,
+      consentType,
+      consentLabel,
+      POLICY_VERSION,
+      new Date().toISOString(),
+      ip,
+      ua,
+    )
 }
 
-export function logActivity(userId, actor, action, type) {
-  db.prepare(
-    'INSERT INTO activity_log (id, user_id, actor, action, type, timestamp) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(generateId('act'), userId || null, actor, action, type, new Date().toISOString())
+export async function logActivity(userId, actor, action, type) {
+  await db
+    .prepare(
+      'INSERT INTO activity_log (id, user_id, actor, action, type, timestamp) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
+    )
+    .run(generateId('act'), userId || null, actor, action, type, new Date().toISOString())
 }
 
 const daysAgoIso = (days) => {
@@ -316,12 +441,12 @@ const futureDate = (days) => {
   return d.toISOString().slice(0, 10)
 }
 
-export function seedIfEmpty() {
-  const row = db.prepare('SELECT COUNT(*) AS count FROM users').get()
-  if (row.count > 0) return
+async function seedIfEmpty() {
+  const row = await db.prepare('SELECT COUNT(*) AS count FROM users').get()
+  if (Number(row?.count || 0) > 0) return
 
   const insertUser = db.prepare(
-    'INSERT INTO users (id, role, email, phone, password_hash, language, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO users (id, role, email, phone, password_hash, language, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
   )
   const insertProfile = db.prepare(`
     INSERT INTO agniveer_profiles (
@@ -330,18 +455,20 @@ export function seedIfEmpty() {
       languages, medical_category, education_credit, open_to_work, availability,
       bio, identity_level, training_json, job_preferences_json
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (user_id) DO NOTHING
   `)
   const insertDoc = db.prepare(`
     INSERT INTO documents (
       id, user_id, checklist_key, title, type, category, issuer, masked_number,
       status, issued_at, expires_at, file_name, notes, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (id) DO NOTHING
   `)
   const insertHabit = db.prepare(
-    'INSERT INTO habits (id, user_id, title, category, frequency, consistency, note, visible, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO habits (id, user_id, title, category, frequency, consistency, note, visible, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
   )
   const insertAbility = db.prepare(
-    'INSERT INTO abilities (id, user_id, title, category, level, note, linked_doc_id, visible, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO abilities (id, user_id, title, category, level, note, linked_doc_id, visible, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
   )
   const insertCompany = db.prepare(`
     INSERT INTO companies (
@@ -349,11 +476,13 @@ export function seedIfEmpty() {
       description, employees, contact_email, cin, gstin, psara_number, psara_valid_until,
       looking_for_json, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (id) DO NOTHING
   `)
   const insertCompDoc = db.prepare(`
     INSERT INTO company_compliance_docs (
       id, company_id, doc_key, title, status, uploaded_at
     ) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (id) DO NOTHING
   `)
   const insertJob = db.prepare(`
     INSERT INTO job_posts (
@@ -361,6 +490,7 @@ export function seedIfEmpty() {
       shifts_json, duty_hours, weekly_off, facilities_json, job_type, armed_role,
       fitness_req, joining_date, tenure_pref, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (id) DO NOTHING
   `)
 
   const defaultAgnPass = hashPassword('Swastik@2026')
@@ -368,12 +498,10 @@ export function seedIfEmpty() {
   const defaultAdminPass = hashPassword('Admin@2026')
   const now = new Date().toISOString()
 
-  // Admin account
-  insertUser.run('admin_root', 'admin', 'admin@swastikcmd.in', '9000000000', defaultAdminPass, 'English', now)
+  await insertUser.run('admin_root', 'admin', 'admin@swastikcmd.in', '9000000000', defaultAdminPass, 'English', now)
 
-  // Primary Agniveer: Vikram Singh Rathore
-  insertUser.run('agn_vikram', 'agniveer', 'vikram.rathore@mail.in', '9829000412', defaultAgnPass, 'English', daysAgoIso(30))
-  insertProfile.run(
+  await insertUser.run('agn_vikram', 'agniveer', 'vikram.rathore@mail.in', '9829000412', defaultAgnPass, 'English', daysAgoIso(30))
+  await insertProfile.run(
     'agn_vikram',
     'Vikram Singh Rathore',
     'Indian Army',
@@ -427,7 +555,7 @@ export function seedIfEmpty() {
     ['doc_sevanidhi', 'other_cert', 'Seva Nidhi Settlement Statement', 'Financial Record', 'Clearance & Other Certificates', 'Agniveer Corpus Fund', 'SN-•••• 2190', 'Verified', '2026-10-15', null, 'seva_nidhi_statement.pdf', 'Exit settlement summary (exempt from income tax).'],
   ]
   for (const d of vikramDocs) {
-    insertDoc.run(d[0], 'agn_vikram', d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9], d[10], d[11], daysAgoIso(10))
+    await insertDoc.run(d[0], 'agn_vikram', d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9], d[10], d[11], daysAgoIso(10))
   }
 
   const vikramHabits = [
@@ -438,7 +566,7 @@ export function seedIfEmpty() {
     ['hab_5', 'Evening study for B.A. / supervisor exam', 'Learning', 'Daily', '90 min / day', '', 0],
   ]
   for (const h of vikramHabits) {
-    insertHabit.run(h[0], 'agn_vikram', h[1], h[2], h[3], h[4], h[5], h[6], daysAgoIso(10))
+    await insertHabit.run(h[0], 'agn_vikram', h[1], h[2], h[3], h[4], h[5], h[6], daysAgoIso(10))
   }
 
   const vikramAbilities = [
@@ -449,10 +577,9 @@ export function seedIfEmpty() {
     ['ab_5', 'Hindi, English & Marwari', 'Languages', 'Advanced', 'Clear radio and written communication.', null, 1],
   ]
   for (const a of vikramAbilities) {
-    insertAbility.run(a[0], 'agn_vikram', a[1], a[2], a[3], a[4], a[5], a[6], daysAgoIso(10))
+    await insertAbility.run(a[0], 'agn_vikram', a[1], a[2], a[3], a[4], a[5], a[6], daysAgoIso(10))
   }
 
-  // Additional ex-Agniveers
   const others = [
     {
       id: 'agn_rohit',
@@ -574,24 +701,23 @@ export function seedIfEmpty() {
   ]
 
   for (const c of others) {
-    insertUser.run(c.id, 'agniveer', c.email, c.phone, defaultAgnPass, 'English', daysAgoIso(20))
-    insertProfile.run(
+    await insertUser.run(c.id, 'agniveer', c.email, c.phone, defaultAgnPass, 'English', daysAgoIso(20))
+    await insertProfile.run(
       c.id, c.fullName, c.wing, c.tenure, c.trade, c.serviceCode, c.batchYear,
       'Completed tenure', 'As on certificate', c.location, '', 1, '176 cm, 72 kg',
       'Hindi, English', 'SHAPE-1', c.edu, 1, c.avail, c.bio, 'Verified', '[]', '{}',
     )
     for (const d of c.docs) {
-      insertDoc.run(d[0], c.id, d[1], d[2], d[3], d[4], d[5], d[6], d[7], '2026-09-30', null, `${d[0]}.pdf`, '', daysAgoIso(15))
+      await insertDoc.run(d[0], c.id, d[1], d[2], d[3], d[4], d[5], d[6], d[7], '2026-09-30', null, `${d[0]}.pdf`, '', daysAgoIso(15))
     }
     for (const h of c.habits) {
-      insertHabit.run(h[0], c.id, h[1], h[2], h[3], h[4], '', 1, daysAgoIso(15))
+      await insertHabit.run(h[0], c.id, h[1], h[2], h[3], h[4], '', 1, daysAgoIso(15))
     }
     for (const a of c.abilities) {
-      insertAbility.run(a[0], c.id, a[1], a[2], a[3], '', null, 1, daysAgoIso(15))
+      await insertAbility.run(a[0], c.id, a[1], a[2], a[3], '', null, 1, daysAgoIso(15))
     }
   }
 
-  // Companies & Employer user accounts
   const companySeeds = [
     {
       id: 'comp_bharatfreight',
@@ -723,90 +849,115 @@ export function seedIfEmpty() {
   }
 
   for (const c of companySeeds) {
-    insertUser.run(c.ownerId, 'company', c.email, c.phone, defaultCompPass, 'English', daysAgoIso(25))
-    insertCompany.run(
+    await insertUser.run(c.ownerId, 'company', c.email, c.phone, defaultCompPass, 'English', daysAgoIso(25))
+    await insertCompany.run(
       c.id, c.ownerId, c.name, c.industry, c.location, c.trustTier, c.accent, c.initials,
       c.description, c.employees, c.email, c.cin, c.gstin, c.psaraNumber, c.psaraValidUntil,
       JSON.stringify(c.lookingFor), daysAgoIso(25),
     )
     for (const [key, status] of Object.entries(c.docsStatus)) {
-      insertCompDoc.run(generateId('cdoc'), c.id, key, docTitles[key] || key, status, daysAgoIso(20))
+      await insertCompDoc.run(generateId('cdoc'), c.id, key, docTitles[key] || key, status, daysAgoIso(20))
     }
     for (const r of c.roles) {
-      insertJob.run(
+      await insertJob.run(
         r[0], c.id, r[1], r[2], r[3], r[4], r[5], r[6], JSON.stringify(r[7]), r[8], r[9],
         JSON.stringify(r[10]), r[11], r[12], r[13], r[14], r[15], daysAgoIso(7),
       )
     }
   }
 
-  db.prepare('INSERT INTO shortlists (company_id, person_id, created_at) VALUES (?, ?, ?)').run(
-    'comp_bharatfreight',
-    'agn_vikram',
-    daysAgoIso(10),
-  )
+  await db
+    .prepare('INSERT INTO shortlists (company_id, person_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+    .run('comp_bharatfreight', 'agn_vikram', daysAgoIso(10))
 
   const insertReq = db.prepare(`
     INSERT INTO consent_requests (
       id, company_id, person_id, direction, document_ids_json, purpose,
       requested_duration, status, created_at, responded_at, expires_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (id) DO NOTHING
   `)
-  insertReq.run('req_1', 'comp_bharatfreight', 'agn_vikram', 'company_to_user', JSON.stringify(['doc_skill', 'doc_hmv']), 'Shortlist check for Regional Fleet Supervisor (Jaipur hub).', '1 year', 'Approved', daysAgoIso(12), daysAgoIso(11), futureDate(354))
-  insertReq.run('req_2', 'comp_skyguard', 'agn_vikram', 'company_to_user', JSON.stringify(['doc_discharge', 'doc_medical']), 'Physical & service verification for Airport Ground Safety role (IGI Delhi).', '90 days', 'Pending', hoursAgoIso(6), null, null)
-  insertReq.run('req_3', 'comp_deccan', 'agn_vikram', 'company_to_user', JSON.stringify(['doc_aadhaar', 'doc_edu']), 'Identity and education credit check for Site Store Officer position.', '30 days', 'Pending', hoursAgoIso(19), null, null)
+  await insertReq.run('req_1', 'comp_bharatfreight', 'agn_vikram', 'company_to_user', JSON.stringify(['doc_skill', 'doc_hmv']), 'Shortlist check for Regional Fleet Supervisor (Jaipur hub).', '1 year', 'Approved', daysAgoIso(12), daysAgoIso(11), futureDate(354))
+  await insertReq.run('req_2', 'comp_skyguard', 'agn_vikram', 'company_to_user', JSON.stringify(['doc_discharge', 'doc_medical']), 'Physical & service verification for Airport Ground Safety role (IGI Delhi).', '90 days', 'Pending', hoursAgoIso(6), null, null)
+  await insertReq.run('req_3', 'comp_deccan', 'agn_vikram', 'company_to_user', JSON.stringify(['doc_aadhaar', 'doc_edu']), 'Identity and education credit check for Site Store Officer position.', '30 days', 'Pending', hoursAgoIso(19), null, null)
 
   const insertApp = db.prepare(`
     INSERT INTO applications (
       id, role_id, company_id, person_id, role_title, location, status, applied_at,
       candidate_confirmed_join, employer_confirmed_join
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (id) DO NOTHING
   `)
-  insertApp.run('app_1', 'role_bf1', 'comp_bharatfreight', 'agn_vikram', 'Regional Fleet Supervisor', 'Jaipur', 'Interview', daysAgoIso(12), 0, 0)
-  insertApp.run('app_2', 'role_si2', 'comp_maharana', 'agn_vikram', 'Need 5 armed guards', 'Mumbai', 'Applied', daysAgoIso(3), 0, 0)
-  insertApp.run('app_3', 'role_sg2', 'comp_skyguard', 'agn_arjun', 'Need 2 ramp supervisors', 'Delhi', 'Offer accepted', daysAgoIso(8), 0, 0)
+  await insertApp.run('app_1', 'role_bf1', 'comp_bharatfreight', 'agn_vikram', 'Regional Fleet Supervisor', 'Jaipur', 'Interview', daysAgoIso(12), 0, 0)
+  await insertApp.run('app_2', 'role_si2', 'comp_maharana', 'agn_vikram', 'Need 5 armed guards', 'Mumbai', 'Applied', daysAgoIso(3), 0, 0)
+  await insertApp.run('app_3', 'role_sg2', 'comp_skyguard', 'agn_arjun', 'Need 2 ramp supervisors', 'Delhi', 'Offer accepted', daysAgoIso(8), 0, 0)
 
-  db.prepare(`
-    INSERT INTO job_reports (id, role_id, company_id, role_title, reason, details, reported_by, created_at, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    'rep_1',
-    'role_si2',
-    'comp_maharana',
-    'Need 5 armed guards',
-    'Wrong salary or location',
-    'Site allowance and overtime terms were not listed in base salary.',
-    'Registered Applicant',
-    daysAgoIso(2),
-    'Pending',
-  )
+  await db
+    .prepare(`
+      INSERT INTO job_reports (id, role_id, company_id, role_title, reason, details, reported_by, created_at, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO NOTHING
+    `)
+    .run(
+      'rep_1',
+      'role_si2',
+      'comp_maharana',
+      'Need 5 armed guards',
+      'Wrong salary or location',
+      'Site allowance and overtime terms were not listed in base salary.',
+      'Registered Applicant',
+      daysAgoIso(2),
+      'Pending',
+    )
 
-  logActivity('agn_vikram', 'SkyGuard Aviation Services', 'Requested Service & Discharge Certificate and Medical Fitness (SHAPE-1)', 'request')
-  logActivity('agn_vikram', 'Deccan Infra & EPC', 'Requested Aadhaar Card and Class 10 or 12 marksheet', 'request')
-  logActivity('agn_vikram', 'Vikram Singh Rathore', 'Approved Bharat Freight Carriers access to Skill Certificate & HMV License', 'approve')
+  await logActivity('agn_vikram', 'SkyGuard Aviation Services', 'Requested Service & Discharge Certificate and Medical Fitness (SHAPE-1)', 'request')
+  await logActivity('agn_vikram', 'Deccan Infra & EPC', 'Requested Aadhaar Card and Class 10 or 12 marksheet', 'request')
+  await logActivity('agn_vikram', 'Vikram Singh Rathore', 'Approved Bharat Freight Carriers access to Skill Certificate & HMV License', 'approve')
 
-  // Seed DPDP consent records for existing sample accounts
-  recordConsent('agn_vikram', 'agniveer', 'dpdp_privacy_notice', 'DPDP Act 2023 Itemised Notice & Consent for Employment Verification')
-  recordConsent('agn_vikram', 'agniveer', 'opsec_and_masked_id', 'Official Secrets Act (Unclassified Service Records Only) & Masked Aadhaar Declaration')
+  await recordConsent('agn_vikram', 'agniveer', 'dpdp_privacy_notice', 'DPDP Act 2023 Itemised Notice & Consent for Employment Verification')
+  await recordConsent('agn_vikram', 'agniveer', 'opsec_and_masked_id', 'Official Secrets Act (Unclassified Service Records Only) & Masked Aadhaar Declaration')
   for (const c of companySeeds) {
-    recordConsent(c.ownerId, 'company', 'employer_fiduciary_dpdp', 'DPDP Act 2023 Data Fiduciary & Purpose-Limitation Undertaking')
-    recordConsent(c.ownerId, 'company', 'psara_fair_hiring', 'PSARA 2005, Minimum Wages, EPF/ESIC & Zero-Recruitment-Fee Undertaking')
+    await recordConsent(c.ownerId, 'company', 'employer_fiduciary_dpdp', 'DPDP Act 2023 Data Fiduciary & Purpose-Limitation Undertaking')
+    await recordConsent(c.ownerId, 'company', 'psara_fair_hiring', 'PSARA 2005, Minimum Wages, EPF/ESIC & Zero-Recruitment-Fee Undertaking')
   }
 }
 
-seedIfEmpty()
+let initPromise = null
 
-// Backfill initial consent records if database already existed prior to DPDP update
-const consentCount = db.prepare('SELECT COUNT(*) AS count FROM consent_ledger').get().count
-if (consentCount === 0) {
-  const agnUsers = db.prepare("SELECT id FROM users WHERE role = 'agniveer'").all()
-  for (const u of agnUsers) {
-    recordConsent(u.id, 'agniveer', 'dpdp_privacy_notice', 'DPDP Act 2023 Itemised Notice & Consent for Employment Verification')
-    recordConsent(u.id, 'agniveer', 'opsec_and_masked_id', 'Official Secrets Act (Unclassified Service Records Only) & Masked Aadhaar Declaration')
+export function ensureDbReady() {
+  if (!initPromise) {
+    initPromise = (async () => {
+      await db.exec(PG_SCHEMA_SQL)
+      if (DB_MODE === 'postgres') {
+        await db.exec(PG_INDEXES_AND_RLS_SQL)
+      } else {
+        try {
+          await db.exec("ALTER TABLE agniveer_profiles ADD COLUMN nominee_name TEXT NOT NULL DEFAULT '';")
+        } catch {}
+        try {
+          await db.exec("ALTER TABLE agniveer_profiles ADD COLUMN nominee_contact TEXT NOT NULL DEFAULT '';")
+        } catch {}
+      }
+
+      await seedIfEmpty()
+
+      const consentRow = await db.prepare('SELECT COUNT(*) AS count FROM consent_ledger').get()
+      if (Number(consentRow?.count || 0) === 0) {
+        const agnUsers = await db.prepare("SELECT id FROM users WHERE role = 'agniveer'").all()
+        for (const u of agnUsers) {
+          await recordConsent(u.id, 'agniveer', 'dpdp_privacy_notice', 'DPDP Act 2023 Itemised Notice & Consent for Employment Verification')
+          await recordConsent(u.id, 'agniveer', 'opsec_and_masked_id', 'Official Secrets Act (Unclassified Service Records Only) & Masked Aadhaar Declaration')
+        }
+        const compUsers = await db.prepare("SELECT id FROM users WHERE role = 'company'").all()
+        for (const u of compUsers) {
+          await recordConsent(u.id, 'company', 'employer_fiduciary_dpdp', 'DPDP Act 2023 Data Fiduciary & Purpose-Limitation Undertaking')
+          await recordConsent(u.id, 'company', 'psara_fair_hiring', 'PSARA 2005, Minimum Wages, EPF/ESIC & Zero-Recruitment-Fee Undertaking')
+        }
+      }
+    })().catch((err) => {
+      initPromise = null
+      throw err
+    })
   }
-  const compUsers = db.prepare("SELECT id FROM users WHERE role = 'company'").all()
-  for (const u of compUsers) {
-    recordConsent(u.id, 'company', 'employer_fiduciary_dpdp', 'DPDP Act 2023 Data Fiduciary & Purpose-Limitation Undertaking')
-    recordConsent(u.id, 'company', 'psara_fair_hiring', 'PSARA 2005, Minimum Wages, EPF/ESIC & Zero-Recruitment-Fee Undertaking')
-  }
+  return initPromise
 }
