@@ -251,13 +251,24 @@ export const STANDARD_DOC_CHECKLIST = [
 ]
 
 export const COMPANY_DOC_CHECKLIST = [
-  { key: 'reg_cert', title: 'Registration certificate' },
-  { key: 'gst_cert', title: 'GST certificate' },
-  { key: 'psara_lic', title: 'PSARA licence' },
-  { key: 'pan_company', title: 'PAN of company' },
-  { key: 'epf_reg', title: 'EPF registration' },
-  { key: 'esic_reg', title: 'ESIC registration' },
+  { key: 'reg_cert', title: 'Registration certificate', required: true },
+  { key: 'gst_cert', title: 'GST certificate', required: true },
+  { key: 'pan_company', title: 'PAN of company', required: true },
+  { key: 'psara_lic', title: 'PSARA licence', requiredIfSecurity: true },
+  { key: 'epf_reg', title: 'EPF registration', required: false },
+  { key: 'esic_reg', title: 'ESIC registration', required: false },
 ]
+
+export function isCompanyDocRequired(docKey, company = {}) {
+  if (['reg_cert', 'gst_cert', 'pan_company'].includes(docKey)) return true
+  if (docKey === 'psara_lic') {
+    const psaraNum = String(company?.psaraNumber || company?.psara_number || '').trim()
+    const hasPsaraNum = Boolean(psaraNum) && !/^n\/?a$/i.test(psaraNum)
+    const isSec = /security|guard/i.test(String(company?.industry || ''))
+    return hasPsaraNum || isSec
+  }
+  return false
+}
 
 export const SHIFT_OPTIONS = ['Day', 'Night', 'Rotating']
 export const DUTY_HOUR_OPTIONS = ['8 hours', '12 hours']

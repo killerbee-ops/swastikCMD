@@ -30,9 +30,15 @@ export default function DocumentsView({ state, actions, onNavigate }) {
   ).length
 
   const accessMap = useMemo(() => {
+    const todayIso = new Date().toISOString().slice(0, 10)
     const map = {}
     requests
-      .filter((r) => r.personId === profile.id && r.status === 'Approved')
+      .filter(
+        (r) =>
+          r.personId === profile.id &&
+          r.status === 'Approved' &&
+          (!r.expiresAt || r.expiresAt >= todayIso),
+      )
       .forEach((req) => {
         const company = companies.find((c) => c.id === req.companyId)
         if (!company) return
@@ -441,7 +447,7 @@ export default function DocumentsView({ state, actions, onNavigate }) {
             <label className="flex cursor-pointer items-center justify-between rounded-md border border-dashed border-stone-300 px-3 py-2.5 text-xs text-stone-600 hover:border-[#2d3a2e]">
               <span className="inline-flex items-center gap-2 truncate">
                 <Upload className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-                {form.fileName || 'Attach PDF or image (max 10 MB)'}
+                {form.fileName || 'Attach PDF or image (max 4 MB total)'}
               </span>
               <input
                 type="file"

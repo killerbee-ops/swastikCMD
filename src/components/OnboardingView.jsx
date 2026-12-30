@@ -47,8 +47,8 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
     languages: 'Hindi, English',
     skillsText: '',
     habitsText: '',
-    selectedDocs: ['discharge', 'skill', 'gov_id', 'marksheet'],
-    openToWork: true,
+    selectedDocs: [],
+    openToWork: false,
     photoFile: null,
     jobRole: 'Security guard, supervisor, driver',
     preferredCity: 'Chandigarh',
@@ -81,10 +81,10 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
     industry: 'Security Services',
     logoFile: null,
     officePhotoFiles: [],
+    complianceDocFiles: {},
     docsStatus: {},
     acceptedDpdp: false,
     acceptedFairHiring: false,
-    acceptedFee: false,
   })
 
   const toggleArr = (arr, item) =>
@@ -133,12 +133,8 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
       }
     }
     if (s === 3) {
-      const hasServiceDoc =
-        agn.selectedDocs.includes('discharge') || agn.selectedDocs.includes('skill')
-      const hasIdDoc = agn.selectedDocs.includes('gov_id')
-      if (!hasServiceDoc || !hasIdDoc) {
-        return 'Select at least your Discharge/Skill certificate and Government ID to proceed'
-      }
+      // Documents step is a checklist preview; actual files are uploaded after sign-in.
+      return ''
     }
     if (s === 4) {
       if (agn.jobRole.trim().length < 2) {
@@ -198,12 +194,8 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
       }
     }
     if (s === 3) {
-      const uploadedCount = Object.values(comp.docsStatus || {}).filter(Boolean).length
-      if (uploadedCount < 2) {
-        return 'Upload at least 2 compliance documents (e.g., Registration & GST certificate)'
-      }
-      if (!comp.acceptedDpdp || !comp.acceptedFairHiring || !comp.acceptedFee) {
-        return 'Please accept all DPDP Act, PSARA/Fair-Hiring, and hiring fee undertakings'
+      if (!comp.acceptedDpdp || !comp.acceptedFairHiring) {
+        return 'Please accept both the DPDP Act and PSARA/Fair-Hiring undertakings'
       }
     }
     return ''
@@ -383,7 +375,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                     >
                       DPDP Act 2023 Privacy Notice
                     </a>{' '}
-                    and freely consent to my profile & masked documents being verified and shared only when I explicitly approve an employer.
+                    and consent to my work summary & visible habits/skills being discoverable by verified employers when Open to work is on, with my service number, DOB, photo, bio, and documents staying hidden until I explicitly approve an employer.
                   </span>
                 </label>
 
@@ -447,7 +439,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                   <div>
                     <p className="font-medium">Profile photo (optional)</p>
                     <p className="text-[11px] text-stone-500">
-                      {agn.photoFile ? agn.photoFile.name : 'Passport-size JPG/PNG/WEBP (max 5 MB)'}
+                      {agn.photoFile ? agn.photoFile.name : 'Passport-size JPG/PNG/WEBP (max 4 MB total)'}
                     </p>
                   </div>
                 </div>
@@ -615,40 +607,26 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                 <p className="font-mono text-[11px] uppercase tracking-wider text-stone-400">
                   Step 3 of 4
                 </p>
-                <h1 className="mt-1 font-mono text-xl font-medium">Documents</h1>
+                <h1 className="mt-1 font-mono text-xl font-medium">Documents you will need later</h1>
                 <p className="mt-1 text-xs text-stone-500">
-                  Select which records you have ready. You can upload more later. Private until you approve a request.
+                  No files are created here — after sign-in, upload actual PDF or image scans in the Documents tab for Verification Desk review. Documents remain hidden from employers until you approve a request.
                 </p>
               </div>
               <div className="divide-y divide-[#eceae2] border-y border-[#e2e0d8]">
-                {STANDARD_DOC_CHECKLIST.map((item) => {
-                  const selected = agn.selectedDocs.includes(item.key)
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() =>
-                        setAgn((a) => ({
-                          ...a,
-                          selectedDocs: toggleArr(a.selectedDocs, item.key),
-                        }))
-                      }
-                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-xs transition hover:bg-[#faf9f6]"
-                    >
-                      <div>
-                        <p className="font-medium text-[#161816]">{item.title}</p>
-                        <p className="text-stone-400">{item.subtitle}</p>
-                      </div>
-                      <span
-                        className={`inline-flex items-center gap-1 font-medium ${
-                          selected ? 'text-emerald-700' : 'text-stone-400'
-                        }`}
-                      >
-                        {selected ? <><Check className="h-3.5 w-3.5" /> Ready</> : 'Optional / Add later'}
-                      </span>
-                    </button>
-                  )
-                })}
+                {STANDARD_DOC_CHECKLIST.map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between gap-3 py-2.5 text-xs"
+                  >
+                    <div>
+                      <p className="font-medium text-[#161816]">{item.title}</p>
+                      <p className="text-stone-400">{item.subtitle}</p>
+                    </div>
+                    <span className="text-[11px] text-stone-500">
+                      {item.required ? 'Needed after sign-in' : 'Optional'}
+                    </span>
+                  </div>
+                ))}
               </div>
               <button
                 type="button"
@@ -699,13 +677,18 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                 <h1 className="mt-1 font-mono text-xl font-medium">What are you looking for?</h1>
               </div>
 
-              <label className="flex cursor-pointer items-center justify-between rounded-md border border-[#d6d3c9] bg-[#faf9f6] px-4 py-3 text-sm font-medium">
-                Open to work
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-md border border-[#d6d3c9] bg-[#faf9f6] px-4 py-3">
+                <div>
+                  <span className="block text-sm font-medium">Open to work (off by default)</span>
+                  <span className="block text-[11px] text-stone-500">
+                    Turn on to appear in verified employer rosters. Sensitive details and documents stay hidden until you approve a request.
+                  </span>
+                </div>
                 <input
                   type="checkbox"
                   checked={agn.openToWork}
                   onChange={(e) => setAgn((a) => ({ ...a, openToWork: e.target.checked }))}
-                  className={`h-4 w-4 ${theme.checkbox}`}
+                  className={`h-4 w-4 shrink-0 ${theme.checkbox}`}
                 />
               </label>
 
@@ -1027,7 +1010,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                   <div>
                     <p className="font-medium">Company logo (optional)</p>
                     <p className="text-[11px] text-slate-500">
-                      {comp.logoFile ? comp.logoFile.name : 'PNG, JPG, or WEBP (max 5 MB)'}
+                      {comp.logoFile ? comp.logoFile.name : 'PNG, JPG, or WEBP (max 4 MB total)'}
                     </p>
                   </div>
                 </div>
@@ -1061,7 +1044,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                   <div>
                     <p className="font-medium">Company office & site photos (optional)</p>
                     <p className="text-[11px] text-slate-500">
-                      Show your main office, dispatch yard, or training facility to ex-Agniveers (up to 6 photos).
+                      Show your main office, dispatch yard, or training facility to ex-Agniveers (up to 8 photos, max 4 MB total per upload).
                     </p>
                   </div>
                   <label className={`cursor-pointer ${theme.secondary}`}>
@@ -1076,7 +1059,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                         if (picked.length > 0) {
                           setComp((c) => ({
                             ...c,
-                            officePhotoFiles: [...(c.officePhotoFiles || []), ...picked].slice(0, 6),
+                            officePhotoFiles: [...(c.officePhotoFiles || []), ...picked].slice(0, 8),
                           }))
                         }
                         e.target.value = ''
@@ -1215,38 +1198,59 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                 </p>
                 <h1 className="mt-1 font-mono text-xl font-medium">Company documents</h1>
                 <p className="mt-1 text-xs text-slate-500">
-                  We check these before you can see candidates.
+                  Attach PDF, PNG, JPG, or WEBP files now (max 4 MB total per file) or upload after sign-in under Company & Posts. No fileless compliance records are created without an attached file, and your company remains Pending review until required files are verified.
                 </p>
               </div>
               <div className="divide-y divide-slate-200 border-y border-slate-200">
                 {COMPANY_DOC_CHECKLIST.map((doc) => {
-                  const uploaded = comp.docsStatus[doc.key] === 'Pending'
+                  const pickedFile = comp.complianceDocFiles?.[doc.key] || null
                   return (
                     <div
                       key={doc.key}
                       className="flex items-center justify-between gap-3 py-3 text-xs"
                     >
-                      <span className="font-medium text-slate-900">{doc.title}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setComp((c) => ({
-                            ...c,
-                            docsStatus: { ...c.docsStatus, [doc.key]: 'Pending' },
-                          }))
-                        }
-                        className={uploaded ? 'font-medium text-emerald-700' : theme.secondary}
-                      >
-                        {uploaded ? (
+                      <div>
+                        <span className="font-medium text-slate-900">{doc.title}</span>
+                        {doc.required && (
+                          <span className="ml-2 text-[10px] font-medium uppercase text-slate-500">
+                            Required
+                          </span>
+                        )}
+                        {pickedFile && (
+                          <p className="mt-0.5 font-mono text-[11px] text-emerald-700">
+                            {pickedFile.name}
+                          </p>
+                        )}
+                      </div>
+                      <label className={pickedFile ? 'cursor-pointer font-medium text-emerald-700' : `cursor-pointer ${theme.secondary}`}>
+                        {pickedFile ? (
                           <span className="inline-flex items-center gap-1">
-                            <Check className="h-3.5 w-3.5" /> Uploaded
+                            <Check className="h-3.5 w-3.5" /> Attached
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1">
-                            <Upload className="h-3 w-3" /> Upload
+                            <Upload className="h-3 w-3" /> Choose file
                           </span>
                         )}
-                      </button>
+                        <input
+                          type="file"
+                          accept=".pdf,.png,.jpg,.jpeg,.webp"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0] || null
+                            if (file) {
+                              setComp((c) => ({
+                                ...c,
+                                complianceDocFiles: {
+                                  ...(c.complianceDocFiles || {}),
+                                  [doc.key]: file,
+                                },
+                              }))
+                            }
+                            e.target.value = ''
+                          }}
+                        />
+                      </label>
                     </div>
                   )
                 })}
@@ -1269,8 +1273,17 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                       className="font-medium underline underline-offset-2"
                     >
                       DPDP Act 2023
+                    </a>{' '}
+                    (see also{' '}
+                    <a
+                      href="#/legal/privacy"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium underline underline-offset-2"
+                    >
+                      Privacy Notice
                     </a>
-                    , we will use candidate records solely to evaluate the stated job role and delete/stop processing immediately upon revocation.
+                    ), we will use candidate records solely to evaluate the stated job role and stop processing upon expiry or revocation.
                   </span>
                 </label>
                 <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-slate-700">
@@ -1282,18 +1295,17 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                     className={`mt-0.5 h-4 w-4 shrink-0 ${theme.checkbox}`}
                   />
                   <span>
-                    We comply with PSARA 2005 (for security roles), Minimum Wages, EPF/ESIC laws, and will never charge any fee to ex-Agniveers.
+                    Under the{' '}
+                    <a
+                      href="#/legal/terms"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium underline underline-offset-2"
+                    >
+                      Platform Terms
+                    </a>{' '}
+                    & Employer Rules, we declare compliance with PSARA 2005 (for security roles), Minimum Wages, EPF/ESIC laws, and will never charge any fee to ex-Agniveers.
                   </span>
-                </label>
-                <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-slate-700">
-                  <input
-                    required
-                    type="checkbox"
-                    checked={comp.acceptedFee}
-                    onChange={(e) => setComp((c) => ({ ...c, acceptedFee: e.target.checked }))}
-                    className={`mt-0.5 h-4 w-4 shrink-0 ${theme.checkbox}`}
-                  />
-                  <span>I accept the platform hiring fee payable only after a confirmed joining.</span>
                 </label>
               </div>
               {submitError && (

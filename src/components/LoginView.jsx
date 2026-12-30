@@ -4,6 +4,7 @@ import { isValidIdentifier } from '../utils/helpers'
 
 export default function LoginView({
   portal, // 'agniveer' | 'company' | 'admin'
+  otpEnabled = false,
   onBack,
   onLogin,
   onRequestOtp,
@@ -61,13 +62,9 @@ export default function LoginView({
     setSubmitting(true)
     try {
       if (!otpSent) {
-        const res = await onRequestOtp({ identifier: cleanId, portal })
+        await onRequestOtp({ identifier: cleanId, portal })
         setOtpSent(true)
-        setOtpNotice(
-          res?.otpPreview
-            ? `OTP sent (verification code: ${res.otpPreview})`
-            : 'A 6-digit OTP has been sent to your registered mobile/email.',
-        )
+        setOtpNotice('A 6-digit OTP has been sent to your registered mobile/email.')
       } else {
         await onVerifyOtp({ identifier: cleanId, otp: otp.trim(), portal })
         onSuccess()
@@ -245,7 +242,7 @@ export default function LoginView({
               </button>
 
               <h1 className={`font-mono text-2xl font-medium tracking-tight ${theme.heading}`}>
-                {mode === 'password' ? 'Log in' : 'Get an OTP'}
+                {mode === 'otp' && otpEnabled ? 'Get an OTP' : 'Log in'}
               </h1>
 
               {error && (
@@ -260,7 +257,7 @@ export default function LoginView({
                 </div>
               )}
 
-              {mode === 'password' ? (
+              {mode === 'password' || !otpEnabled ? (
                 <form noValidate onSubmit={handlePasswordSubmit} className="mt-6 space-y-4">
                   <div>
                     <label
@@ -318,13 +315,15 @@ export default function LoginView({
                     <button type="submit" disabled={submitting} className={theme.primaryBtn}>
                       {submitting ? 'Signing in...' : 'Log in'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => switchMode('otp')}
-                      className={theme.secondaryBtn}
-                    >
-                      Forgot password? Get an OTP
-                    </button>
+                    {otpEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => switchMode('otp')}
+                        className={theme.secondaryBtn}
+                      >
+                        Forgot password? Get an OTP
+                      </button>
+                    )}
                   </div>
                 </form>
               ) : (

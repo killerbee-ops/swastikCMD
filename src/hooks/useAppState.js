@@ -26,8 +26,10 @@ async function apiFetch(url, options = {}) {
 const EMPTY_STATE = {
   loading: true,
   authenticated: false,
+  otpEnabled: false,
   user: null,
   language: 'English',
+  consentActive: true,
   activeCompanyId: '',
   profile: null,
   documents: [],
@@ -39,6 +41,7 @@ const EMPTY_STATE = {
   requests: [],
   applications: [],
   activityLog: [],
+  auditLog: [],
   consents: [],
   grievances: [],
   policyVersion: '2026.1-IN',
@@ -70,6 +73,7 @@ export function useAppState() {
         ...EMPTY_STATE,
         loading: false,
         authenticated: false,
+        otpEnabled: Boolean(payload.otpEnabled ?? payload.catalog?.otpEnabled),
         companies: payload.catalog?.companies || [],
       })
       return
@@ -166,7 +170,7 @@ export function useAppState() {
 
   const registerCompany = useCallback(
     async (form) => {
-      const { logoFile, officePhotoFiles, ...payload } = form || {}
+      const { logoFile, officePhotoFiles, complianceDocFiles, ...payload } = form || {}
       let data = await apiFetch('/api/auth/register/company', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -186,6 +190,19 @@ export function useAppState() {
         }
         data = await apiFetch('/api/company/office-images', { method: 'POST', body: fd })
       }
+      if (complianceDocFiles && typeof complianceDocFiles === 'object') {
+        for (const [docKey, file] of Object.entries(complianceDocFiles)) {
+          if (!(file instanceof File)) continue
+          const preparedDoc = await compressImageForUpload(file, {
+            maxDim: 1800,
+            maxBytes: 2 * 1024 * 1024,
+          })
+          const fd = new FormData()
+          fd.append('docKey', docKey)
+          fd.append('file', preparedDoc)
+          data = await apiFetch('/api/company/compliance-docs', { method: 'POST', body: fd })
+        }
+      }
       applyServerPayload(data)
       notify('Company registered and submitted for verification')
       return data
@@ -198,6 +215,19 @@ export function useAppState() {
     await refreshSession()
     notify('Signed out', 'info')
   }, [refreshSession, notify])
+
+  const changePassword = useCallback(
+    ({ currentPassword, newPassword }) =>
+      runAction(
+        () =>
+          apiFetch('/api/auth/change-password', {
+            method: 'POST',
+            body: JSON.stringify({ currentPassword, newPassword }),
+          }),
+        'Password updated',
+      ),
+    [runAction],
+  )
 
   // Agniveer profile, habits, abilities, documents
   const updateProfile = useCallback(
@@ -395,12 +425,12 @@ export function useAppState() {
   )
 
   const createCompanyRequest = useCallback(
-    ({ personId, documentIds, purpose, duration }) =>
+    ({ personId, documentIds, checklistKeys, purpose, duration }) =>
       runAction(
         () =>
           apiFetch('/api/requests', {
             method: 'POST',
-            body: JSON.stringify({ personId, documentIds, purpose, duration }),
+            body: JSON.stringify({ personId, documentIds, checklistKeys, purpose, duration }),
           }),
         'Verification request sent',
       ),
@@ -651,12 +681,31 @@ export function useAppState() {
     notify('Account deleted', 'info')
   }, [refreshSession, notify])
 
+  const deleteCompanyAccount = useCallback(async () => {
+    await apiFetch('/api/company/account', { method: 'DELETE' })
+    await refreshSession()
+    notify('Company account deleted', 'info')
+  }, [refreshSession, notify])
+
   const withdrawConsent = useCallback(
     (consentId) =>
       runAction(
         () => apiFetch(`/api/agniveer/consents/${consentId}/withdraw`, { method: 'POST' }),
-        'Consent withdrawn and active employer access revoked',
+        'Consent withdrawn and access revoked',
         'info',
+      ),
+    [runAction],
+  )
+
+  const regrantConsent = useCallback(
+    (consentType) =>
+      runAction(
+        () =>
+          apiFetch('/api/consents/regrant', {
+            method: 'POST',
+            body: JSON.stringify({ consentType }),
+          }),
+        'Consent granted',
       ),
     [runAction],
   )
@@ -700,6 +749,7 @@ export function useAppState() {
     registerAgniveer,
     registerCompany,
     logout,
+    changePassword,
     updateProfile,
     addDocument,
     deleteDocument,
@@ -736,7 +786,9 @@ export function useAppState() {
     deleteCompanyOfficeImage,
     setLanguage,
     deleteAccount,
+    deleteCompanyAccount,
     withdrawConsent,
+    regrantConsent,
     submitGrievance,
     resolveGrievance,
   }

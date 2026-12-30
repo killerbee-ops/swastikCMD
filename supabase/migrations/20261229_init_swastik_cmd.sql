@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   phone TEXT UNIQUE,
   password_hash TEXT NOT NULL,
   language TEXT NOT NULL DEFAULT 'English',
+  last_login_at TEXT,
   created_at TEXT NOT NULL
 );
 
@@ -28,21 +29,21 @@ CREATE TABLE IF NOT EXISTS agniveer_profiles (
   wing TEXT NOT NULL,
   tenure TEXT NOT NULL,
   trade TEXT NOT NULL,
-  service_code TEXT NOT NULL,
-  batch_year TEXT NOT NULL,
-  exit_status TEXT NOT NULL DEFAULT 'Completed tenure',
-  conduct TEXT NOT NULL DEFAULT 'As on certificate',
+  service_code TEXT NOT NULL DEFAULT '',
+  batch_year TEXT NOT NULL DEFAULT '',
+  exit_status TEXT NOT NULL DEFAULT '',
+  conduct TEXT NOT NULL DEFAULT '',
   location TEXT NOT NULL,
   date_of_birth TEXT NOT NULL DEFAULT '',
   hide_dob INTEGER NOT NULL DEFAULT 1,
   height_weight TEXT NOT NULL DEFAULT '',
   languages TEXT NOT NULL DEFAULT 'Hindi, English',
-  medical_category TEXT NOT NULL DEFAULT 'SHAPE-1',
+  medical_category TEXT NOT NULL DEFAULT '',
   education_credit TEXT NOT NULL DEFAULT '',
-  open_to_work INTEGER NOT NULL DEFAULT 1,
+  open_to_work INTEGER NOT NULL DEFAULT 0,
   availability TEXT NOT NULL DEFAULT 'Immediate joining',
   bio TEXT NOT NULL DEFAULT '',
-  identity_level TEXT NOT NULL DEFAULT 'Verified',
+  identity_level TEXT NOT NULL DEFAULT 'Self-declared',
   photo_storage_path TEXT,
   nominee_name TEXT NOT NULL DEFAULT '',
   nominee_contact TEXT NOT NULL DEFAULT '',
@@ -263,6 +264,67 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   reset_at BIGINT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  revoked_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id TEXT PRIMARY KEY,
+  event_type TEXT NOT NULL,
+  actor_user_id TEXT,
+  actor_role TEXT NOT NULL DEFAULT '',
+  actor_label TEXT NOT NULL DEFAULT '',
+  target_user_id TEXT,
+  resource_type TEXT NOT NULL DEFAULT '',
+  resource_id TEXT NOT NULL DEFAULT '',
+  details TEXT NOT NULL DEFAULT '',
+  ip_address TEXT NOT NULL DEFAULT '',
+  user_agent TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS deleted_account_retentions (
+  id TEXT PRIMARY KEY,
+  original_user_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  identifier_summary TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  deleted_at TEXT NOT NULL,
+  purge_after TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS retained_consents (
+  id TEXT PRIMARY KEY,
+  original_user_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  consent_type TEXT NOT NULL,
+  consent_label TEXT NOT NULL,
+  policy_version TEXT NOT NULL,
+  status TEXT NOT NULL,
+  accepted_at TEXT NOT NULL,
+  withdrawn_at TEXT,
+  deleted_at TEXT NOT NULL,
+  purge_after TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS retained_logs (
+  id TEXT PRIMARY KEY,
+  log_source TEXT NOT NULL,
+  original_user_id TEXT,
+  actor TEXT NOT NULL DEFAULT '',
+  actor_role TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL DEFAULT '',
+  details TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  deleted_at TEXT NOT NULL,
+  purge_after TEXT NOT NULL
+);
+
 -- Indexes for query performance
 CREATE INDEX IF NOT EXISTS idx_otp_lookup ON otp_codes (identifier, role, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_documents_user ON documents (user_id, created_at DESC);
@@ -279,6 +341,12 @@ CREATE INDEX IF NOT EXISTS idx_apps_company ON applications (company_id, applied
 CREATE INDEX IF NOT EXISTS idx_activity_user ON activity_log (user_id, timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_consent_user ON consent_ledger (user_id, accepted_at DESC);
 CREATE INDEX IF NOT EXISTS idx_grievances_user ON grievances (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_target ON audit_log (target_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log (actor_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_deleted_ret_purge ON deleted_account_retentions (purge_after);
+CREATE INDEX IF NOT EXISTS idx_retained_consents_purge ON retained_consents (purge_after);
+CREATE INDEX IF NOT EXISTS idx_retained_logs_purge ON retained_logs (purge_after);
 
 -- Enable Row-Level Security on every exposed public table (all access goes through Express backend)
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
@@ -300,3 +368,8 @@ ALTER TABLE consent_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE grievances ENABLE ROW LEVEL SECURITY;
 ALTER TABLE file_blobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE rate_limits ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE deleted_account_retentions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE retained_consents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE retained_logs ENABLE ROW LEVEL SECURITY;

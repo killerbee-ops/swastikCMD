@@ -10,10 +10,12 @@ import {
   FACILITY_OPTIONS,
   JOB_TYPE_OPTIONS,
   SHIFT_OPTIONS,
+  STANDARD_DOC_CHECKLIST,
   WEEKLY_OFF_OPTIONS,
   formatDate,
   formatRelativeTime,
   initials,
+  isCompanyDocRequired,
 } from '../utils/helpers'
 
 const cBtnPrimary =
@@ -33,6 +35,9 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
     applications = [],
     candidates = [],
     requests = [],
+    consents = [],
+    auditLog = [],
+    consentActive = true,
   } = state
 
   const activeCompany =
@@ -50,12 +55,15 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
   // Request modal
   const [reqModalOpen, setReqModalOpen] = useState(false)
   const [reqDocs, setReqDocs] = useState([])
+  const [reqChecklistKeys, setReqChecklistKeys] = useState(['discharge', 'gov_id'])
   const [reqPurpose, setReqPurpose] = useState('')
   const [reqDuration, setReqDuration] = useState('7 days')
 
   // Company profile editor & new rich job post form
   const [editCompanyOpen, setEditCompanyOpen] = useState(false)
   const [companyForm, setCompanyForm] = useState(activeCompany)
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
+  const [pwError, setPwError] = useState('')
   const [officeCaption, setOfficeCaption] = useState('')
   const [previewOfficeImage, setPreviewOfficeImage] = useState(null)
   const [addingRole, setAddingRole] = useState(false)
@@ -91,9 +99,15 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
   )
 
   const getApprovedDocIds = (personId) => {
+    const todayIso = new Date().toISOString().slice(0, 10)
     const set = new Set()
     companyRequests
-      .filter((r) => r.personId === personId && r.status === 'Approved')
+      .filter(
+        (r) =>
+          r.personId === personId &&
+          r.status === 'Approved' &&
+          (!r.expiresAt || r.expiresAt >= todayIso),
+      )
       .forEach((r) => r.documentIds.forEach((id) => set.add(id)))
     return set
   }
@@ -138,11 +152,12 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
   const openRequestModal = (cand) => {
     const approved = getApprovedDocIds(cand.id)
     setReqDocs(
-      cand.documents
+      (cand.documents || [])
         .filter((d) => !approved.has(d.id))
         .slice(0, 2)
         .map((d) => d.id),
     )
+    setReqChecklistKeys(['discharge', 'gov_id'])
     setReqPurpose('')
     setReqDuration('7 days')
     setReqModalOpen(true)
@@ -225,9 +240,14 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
       {/* TAB 1: EX-AGNIVEER ROSTER */}
       {companyTab === 'roster' && (
         <div className="space-y-4">
+          {!consentActive && (
+            <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs leading-relaxed text-red-900">
+              <span className="font-semibold">Consent Withdrawn:</span> You withdrew employer platform consent. Candidate roster discovery, document access, requests, and job posts are blocked until you give consent again under <span className="font-medium">Company & Posts</span>.
+            </div>
+          )}
           {activeCompany.trustTier === 'Pending review' && (
             <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
-              <span className="font-semibold">Verification Pending:</span> Your company compliance filings are awaiting Verification Desk approval. Candidate profiles and document requests are locked until your company is verified. You can upload compliance docs and office photos in <span className="font-medium">Company & Posts</span>.
+              <span className="font-semibold">Verification Pending:</span> Your company compliance filings are awaiting Verification Desk approval. Candidate profiles, document requests, and live job posts are locked/hidden until your company is verified. You can upload compliance docs and office photos in <span className="font-medium">Company & Posts</span>.
             </div>
           )}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -365,7 +385,9 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                           <p className="font-mono text-[11px] text-slate-500">{cand.tenure}</p>
                         </td>
                         <td className="px-3 py-3">
-                          <p className="font-mono text-xs text-slate-800">{cand.medicalCategory}</p>
+                          <p className="font-mono text-xs text-slate-800">
+                            {cand.approved ? cand.medicalCategory || '—' : 'Hidden until approved'}
+                          </p>
                           <p className="text-[11px] text-slate-500">{cand.availability}</p>
                         </td>
                         <td className="px-3 py-3 text-xs text-slate-600">{cand.location}</td>
@@ -378,9 +400,7 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                           {approvedCount > 0 ? (
                             <StatusText status="Approved" label={`${approvedCount} unlocked`} />
                           ) : (
-                            <span className="text-slate-500">
-                              {cand.documents.filter((d) => d.status === 'Verified').length} verified
-                            </span>
+                            <span className="text-slate-400">Hidden until approved</span>
                           )}
                         </td>
                         <td
@@ -557,8 +577,10 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                       </div>
                       <p className="mt-1 text-xs text-slate-600">{req.purpose}</p>
                       <p className="mt-1 text-xs text-slate-500">
-                        {req.documentIds.map((id) => getDocTitle(req.personId, id)).join(', ')} ·{' '}
-                        {req.requestedDuration}
+                        {req.documentIds.length > 0
+                          ? req.documentIds.map((id) => getDocTitle(req.personId, id)).join(', ')
+                          : `${req.requestedCount || 1} requested document${(req.requestedCount || 1) === 1 ? '' : 's'}`}{' '}
+                        · {req.requestedDuration}
                         {req.status === 'Approved' && req.expiresAt
                           ? ` · until ${formatDate(req.expiresAt)}`
                           : ''}
@@ -627,7 +649,10 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                 <div>
                   <div className="flex flex-wrap items-center gap-2.5">
                     <h2 className="text-lg font-semibold text-slate-950">{activeCompany.name}</h2>
-                    <StatusText status="Verified" label={activeCompany.trustTier} />
+                    <StatusText
+                      status={activeCompany.trustTier === 'Pending review' ? 'Pending' : 'Verified'}
+                      label={activeCompany.trustTier}
+                    />
                   </div>
                   <p className="mt-0.5 text-xs text-slate-500">
                     {activeCompany.industry} · {activeCompany.location}
@@ -778,22 +803,35 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
 
           {/* Company Compliance Documents Checklist */}
           <section>
-            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Company compliance documents
-            </h2>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Company compliance documents
+              </h2>
+              <span className="text-[11px] text-slate-500">
+                Verification leaves Pending review only once all required documents have uploaded files and are Verified. Any re-upload or rejection resets verification.
+              </span>
+            </div>
             <div className="divide-y divide-slate-200 border border-slate-200 bg-white">
               {COMPANY_DOC_CHECKLIST.map((doc) => {
                 const st = activeCompany.docsStatus?.[doc.key]
                 const record = (activeCompany.complianceDocs || []).find((d) => d.docKey === doc.key)
+                const required = isCompanyDocRequired(doc.key, activeCompany)
                 return (
                   <div
                     key={doc.key}
                     className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
                   >
                     <div>
-                      <span className="font-medium text-slate-900">{doc.title}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-slate-900">{doc.title}</span>
+                        {required && (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-600">
+                            Required
+                          </span>
+                        )}
+                      </div>
                       {record?.fileName && (
-                        <span className="ml-2 font-mono text-[11px] text-slate-400">
+                        <span className="mt-0.5 inline-block font-mono text-[11px] text-slate-400">
                           {record.hasFile ? (
                             <a
                               href={`/api/company/compliance-docs/${record.id}/file`}
@@ -816,21 +854,20 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                     </div>
                     <div className="flex items-center gap-3">
                       {st && <StatusText status={st} />}
-                      {(!st || st === 'Rejected') && (
-                        <label className="inline-flex cursor-pointer items-center gap-1 font-medium text-[#1f262c] hover:underline underline-offset-4">
-                          <Upload className="h-3 w-3" />
-                          {st === 'Rejected' ? 'Re-upload' : 'Upload'}
-                          <input
-                            type="file"
-                            className="hidden"
-                            accept=".pdf,.png,.jpg,.jpeg,.webp"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0] || null
-                              if (file) actions.uploadCompanyDoc(activeCompany.id, doc.key, file)
-                            }}
-                          />
-                        </label>
-                      )}
+                      <label className="inline-flex cursor-pointer items-center gap-1 font-medium text-[#1f262c] hover:underline underline-offset-4">
+                        <Upload className="h-3 w-3" />
+                        {st ? 'Re-upload' : 'Upload'}
+                        <input
+                          type="file"
+                          className="hidden"
+                          accept=".pdf,.png,.jpg,.jpeg,.webp"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0] || null
+                            if (file) actions.uploadCompanyDoc(activeCompany.id, doc.key, file)
+                            e.target.value = ''
+                          }}
+                        />
+                      </label>
                     </div>
                   </div>
                 )
@@ -846,12 +883,15 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                   Your posts ({(activeCompany.openRoles || []).length})
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Published live inside the Agniveer Portal Jobs tab.
+                  {activeCompany.trustTier === 'Pending review' || !consentActive
+                    ? 'Posts are hidden from Agniveers while your company is Pending review or consent is withdrawn.'
+                    : 'Published live inside the Agniveer Portal Jobs tab.'}
                 </p>
               </div>
               {!addingRole && (
                 <button
                   type="button"
+                  disabled={activeCompany.trustTier === 'Pending review' || !consentActive}
                   onClick={() => setAddingRole(true)}
                   className={cBtnPrimary}
                 >
@@ -1099,6 +1139,163 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
               )}
             </ul>
           </section>
+
+          {/* Company Security, Password, Data Export & Account Deletion */}
+          <section className="grid grid-cols-1 gap-6 border border-slate-200 bg-white p-5 lg:grid-cols-2">
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Account password & DPDP data rights
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Update your account password (revokes other active sessions), export your company registry data, or permanently delete your company account.
+                </p>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  setPwError('')
+                  if (pwForm.newPassword !== pwForm.confirmPassword) {
+                    setPwError('New password and confirmation do not match')
+                    return
+                  }
+                  try {
+                    await actions.changePassword({
+                      currentPassword: pwForm.currentPassword,
+                      newPassword: pwForm.newPassword,
+                    })
+                    setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+                  } catch (err) {
+                    setPwError(err.message || 'Could not update password')
+                  }
+                }}
+                className="space-y-2.5 border-t border-slate-100 pt-3"
+              >
+                {pwError && (
+                  <p className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-800">
+                    {pwError}
+                  </p>
+                )}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <input
+                    required
+                    type="password"
+                    value={pwForm.currentPassword}
+                    onChange={(e) => setPwForm((p) => ({ ...p, currentPassword: e.target.value }))}
+                    placeholder="Current password"
+                    className={cInput}
+                  />
+                  <input
+                    required
+                    type="password"
+                    value={pwForm.newPassword}
+                    onChange={(e) => setPwForm((p) => ({ ...p, newPassword: e.target.value }))}
+                    placeholder="New strong password"
+                    className={cInput}
+                  />
+                  <input
+                    required
+                    type="password"
+                    value={pwForm.confirmPassword}
+                    onChange={(e) => setPwForm((p) => ({ ...p, confirmPassword: e.target.value }))}
+                    placeholder="Confirm password"
+                    className={cInput}
+                  />
+                </div>
+                <button type="submit" className={cBtnSecondary}>
+                  Update password
+                </button>
+              </form>
+
+              <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                <a href="/api/company/export" target="_blank" rel="noreferrer" className={cBtnSecondary}>
+                  Export company data (JSON)
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (
+                      window.confirm(
+                        'Delete your company account? Company profile, job posts, and uploaded compliance/office files are removed immediately. Minimum registration metadata, consent records, and logs are kept access-restricted for 400 days.',
+                      )
+                    ) {
+                      await actions.deleteCompanyAccount()
+                    }
+                  }}
+                  className="rounded-md border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-700 transition hover:bg-red-50"
+                >
+                  Delete company account
+                </button>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-100 pt-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Employer consent record ({consents.length})
+                </h3>
+                <ul className="divide-y divide-slate-100 border-y border-slate-200">
+                  {consents.map((c) => {
+                    const latestForType = consents.find((item) => item.consentType === c.consentType)
+                    const isLatest = latestForType?.id === c.id
+                    return (
+                      <li key={c.id} className="flex items-start justify-between gap-3 py-2 text-[11px]">
+                        <div>
+                          <p className="font-medium text-slate-900">{c.consentLabel}</p>
+                          <p className="text-slate-500">
+                            Policy {c.policyVersion} · {c.status === 'granted' ? `Granted ${formatDate(c.acceptedAt)}` : `Withdrawn ${formatDate(c.withdrawnAt)}`}
+                          </p>
+                        </div>
+                        {isLatest && c.status === 'granted' ? (
+                          <button
+                            type="button"
+                            onClick={() => actions.withdrawConsent(c.id)}
+                            className="shrink-0 font-medium text-red-700 hover:underline underline-offset-2"
+                          >
+                            Withdraw
+                          </button>
+                        ) : isLatest && c.status === 'withdrawn' ? (
+                          <button
+                            type="button"
+                            onClick={() => actions.regrantConsent(c.consentType)}
+                            className="shrink-0 font-medium text-[#1f262c] hover:underline underline-offset-2"
+                          >
+                            Give consent again
+                          </button>
+                        ) : (
+                          <span className="shrink-0 text-slate-400">History</span>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-slate-100 pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Security audit log — logins & document views ({auditLog.length})
+              </h2>
+              {auditLog.length === 0 ? (
+                <p className="text-xs text-slate-500">No login or document view events recorded yet.</p>
+              ) : (
+                <ul className="max-h-56 divide-y divide-slate-100 overflow-y-auto border-y border-slate-200">
+                  {auditLog.slice(0, 15).map((ev) => (
+                    <li key={ev.id} className="flex items-start justify-between gap-3 py-2 text-[11px]">
+                      <div>
+                        <p className="font-medium text-slate-900">{ev.details || ev.eventType}</p>
+                        <p className="text-slate-500">
+                          {ev.actorLabel || ev.actorRole} · IP {ev.ipAddress || 'local'}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-mono text-slate-400">
+                        {formatRelativeTime(ev.createdAt)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
         </div>
       )}
 
@@ -1117,14 +1314,18 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
           <div className="space-y-6">
             <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-3">
-                {selectedCandidate.photoUrl && (
+                {selectedCandidate.approved && selectedCandidate.photoUrl && (
                   <img
                     src={selectedCandidate.photoUrl}
                     alt={selectedCandidate.fullName}
                     className="h-14 w-14 shrink-0 rounded-[4px] border border-slate-200 object-cover"
                   />
                 )}
-                <p className="text-sm leading-relaxed text-slate-600">{selectedCandidate.bio}</p>
+                <p className="text-sm leading-relaxed text-slate-600">
+                  {selectedCandidate.approved
+                    ? selectedCandidate.bio || '—'
+                    : 'Bio, date of birth, medical category, photo, and documents stay hidden until the candidate approves your request.'}
+                </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <button
@@ -1154,25 +1355,41 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
               <div>
                 <dt className="text-slate-400">Service No.</dt>
                 <dd className="mt-0.5 font-mono font-medium text-slate-900">
-                  {selectedCandidate.serviceCode}
+                  {selectedCandidate.serviceCode || '—'}
                 </dd>
               </div>
               <div>
                 <dt className="text-slate-400">Batch / Tenure</dt>
                 <dd className="mt-0.5 font-mono font-medium text-slate-900">
-                  {selectedCandidate.tenure} ({selectedCandidate.batchYear})
+                  {selectedCandidate.tenure} ({selectedCandidate.batchYear || '—'})
                 </dd>
               </div>
               <div>
                 <dt className="text-slate-400">Medical</dt>
                 <dd className="mt-0.5 font-mono font-medium text-slate-900">
-                  {selectedCandidate.medicalCategory}
+                  {selectedCandidate.approved
+                    ? selectedCandidate.medicalCategory || '—'
+                    : 'Hidden until approved'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-400">Date of birth</dt>
+                <dd className="mt-0.5 font-medium text-slate-900">
+                  {selectedCandidate.approved
+                    ? selectedCandidate.dateOfBirth || '—'
+                    : 'Hidden until approved'}
                 </dd>
               </div>
               <div>
                 <dt className="text-slate-400">Availability</dt>
                 <dd className="mt-0.5 font-medium text-slate-900">
                   {selectedCandidate.availability}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-400">Profile status</dt>
+                <dd className="mt-0.5 font-medium text-slate-900">
+                  {selectedCandidate.identityLevel || 'Self-declared'}
                 </dd>
               </div>
               <div className="col-span-2">
@@ -1229,46 +1446,43 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Authentication documents
               </h3>
-              <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-200">
-                {selectedCandidate.documents.map((doc) => {
-                  const approved = getApprovedDocIds(selectedCandidate.id).has(doc.id)
-                  const pending = getPendingDocIds(selectedCandidate.id).has(doc.id)
-                  return (
-                    <li key={doc.id} className="py-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm font-medium text-slate-900">{doc.title}</span>
-                        <StatusText status={doc.status} />
-                      </div>
-                      {approved ? (
-                        <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-xs text-slate-600">
-                          <span>
-                            {doc.issuer} · {doc.maskedNumber}
-                          </span>
-                          {doc.hasFile && (
-                            <a
-                              href={`/api/agniveer/documents/${doc.id}/file`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-slate-900 underline underline-offset-4"
-                            >
-                              View file
-                            </a>
-                          )}
+              {!selectedCandidate.approved || selectedCandidate.documents.length === 0 ? (
+                <p className="mt-2 inline-flex items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                  <Lock className="h-3.5 w-3.5" />
+                  Documents stay hidden until the candidate approves a verification request.
+                </p>
+              ) : (
+                <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-200">
+                  {selectedCandidate.documents.map((doc) => {
+                    const approved = getApprovedDocIds(selectedCandidate.id).has(doc.id)
+                    return (
+                      <li key={doc.id} className="py-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-sm font-medium text-slate-900">{doc.title}</span>
+                          <StatusText status={doc.status} />
                         </div>
-                      ) : pending ? (
-                        <p className="mt-1 text-xs text-amber-700">
-                          Request pending Agniveer approval
-                        </p>
-                      ) : (
-                        <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-400">
-                          <Lock className="h-3 w-3" />
-                          Locked until approved
-                        </p>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
+                        {approved && (
+                          <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-xs text-slate-600">
+                            <span>
+                              {doc.issuer} · {doc.maskedNumber}
+                            </span>
+                            {doc.hasFile && (
+                              <a
+                                href={`/api/agniveer/documents/${doc.id}/file`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-slate-900 underline underline-offset-4"
+                              >
+                                View file
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
             </div>
           </div>
         )}
@@ -1285,11 +1499,12 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (reqDocs.length === 0) return
+              const useDocIds = selectedCandidate.approved && selectedCandidate.documents.length > 0 && reqDocs.length > 0
+              if (!useDocIds && reqChecklistKeys.length === 0) return
               actions.createCompanyRequest({
                 companyId: activeCompany.id,
                 personId: selectedCandidate.id,
-                documentIds: reqDocs,
+                ...(useDocIds ? { documentIds: reqDocs } : { checklistKeys: reqChecklistKeys }),
                 purpose: reqPurpose,
                 duration: reqDuration,
               })
@@ -1298,29 +1513,53 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
             className="space-y-4"
           >
             <div className="max-h-60 divide-y divide-slate-100 overflow-y-auto border-y border-slate-200">
-              {selectedCandidate.documents.map((doc) => (
-                <label
-                  key={doc.id}
-                  className="flex cursor-pointer items-center justify-between gap-3 py-2.5 text-sm"
-                >
-                  <span className="flex items-center gap-3">
-                    <input
-                      type="checkbox"
-                      checked={reqDocs.includes(doc.id)}
-                      onChange={() =>
-                        setReqDocs((prev) =>
-                          prev.includes(doc.id)
-                            ? prev.filter((id) => id !== doc.id)
-                            : [...prev, doc.id],
-                        )
-                      }
-                      className="h-4 w-4 rounded border-slate-300 accent-[#1f262c]"
-                    />
-                    <span className="font-medium text-slate-900">{doc.title}</span>
-                  </span>
-                  <StatusText status={doc.status} />
-                </label>
-              ))}
+              {selectedCandidate.approved && selectedCandidate.documents.length > 0
+                ? selectedCandidate.documents.map((doc) => (
+                    <label
+                      key={doc.id}
+                      className="flex cursor-pointer items-center justify-between gap-3 py-2.5 text-sm"
+                    >
+                      <span className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={reqDocs.includes(doc.id)}
+                          onChange={() =>
+                            setReqDocs((prev) =>
+                              prev.includes(doc.id)
+                                ? prev.filter((id) => id !== doc.id)
+                                : [...prev, doc.id],
+                            )
+                          }
+                          className="h-4 w-4 rounded border-slate-300 accent-[#1f262c]"
+                        />
+                        <span className="font-medium text-slate-900">{doc.title}</span>
+                      </span>
+                      <StatusText status={doc.status} />
+                    </label>
+                  ))
+                : STANDARD_DOC_CHECKLIST.map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex cursor-pointer items-center justify-between gap-3 py-2.5 text-sm"
+                    >
+                      <span className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={reqChecklistKeys.includes(item.key)}
+                          onChange={() =>
+                            setReqChecklistKeys((prev) =>
+                              prev.includes(item.key)
+                                ? prev.filter((k) => k !== item.key)
+                                : [...prev, item.key],
+                            )
+                          }
+                          className="h-4 w-4 rounded border-slate-300 accent-[#1f262c]"
+                        />
+                        <span className="font-medium text-slate-900">{item.title}</span>
+                      </span>
+                      <span className="text-[11px] text-slate-400">{item.category}</span>
+                    </label>
+                  ))}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">Purpose *</label>
@@ -1353,8 +1592,20 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
               <button type="button" onClick={() => setReqModalOpen(false)} className={cBtnSecondary}>
                 Cancel
               </button>
-              <button type="submit" disabled={reqDocs.length === 0} className={cBtnPrimary}>
-                Send request ({reqDocs.length})
+              <button
+                type="submit"
+                disabled={
+                  selectedCandidate.approved && selectedCandidate.documents.length > 0
+                    ? reqDocs.length === 0
+                    : reqChecklistKeys.length === 0
+                }
+                className={cBtnPrimary}
+              >
+                Send request (
+                {selectedCandidate.approved && selectedCandidate.documents.length > 0
+                  ? reqDocs.length
+                  : reqChecklistKeys.length}
+                )
               </button>
             </div>
           </form>
@@ -1370,6 +1621,9 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
         size="lg"
       >
         <form onSubmit={saveCompany} className="space-y-3.5">
+          <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+            Changing Company name, CIN/Registration, GSTIN, or PSARA licence details resets company verification to <span className="font-semibold">Pending review</span> until documents are re-verified.
+          </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">Company name</label>
             <input

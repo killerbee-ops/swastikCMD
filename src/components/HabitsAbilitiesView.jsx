@@ -29,15 +29,20 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
     requests,
     companies,
     consents = [],
+    auditLog = [],
     policyVersion = '2026.1-IN',
     language = 'English',
   } = state
 
+  const todayIso = new Date().toISOString().slice(0, 10)
   const pendingCount = requests.filter(
     (r) => r.personId === profile.id && r.status === 'Pending',
   ).length
   const activeAccess = requests.filter(
-    (r) => r.personId === profile.id && r.status === 'Approved',
+    (r) =>
+      r.personId === profile.id &&
+      r.status === 'Approved' &&
+      (!r.expiresAt || r.expiresAt >= todayIso),
   )
   const verifiedDocsCount = documents.filter((d) => d.status === 'Verified').length
   const getCompanyName = (id) => companies.find((c) => c.id === id)?.name || 'Company'
@@ -53,6 +58,8 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
     nomineeName: profile.nomineeName || '',
     nomineeContact: profile.nomineeContact || '',
   })
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
+  const [pwError, setPwError] = useState('')
   const [newTraining, setNewTraining] = useState('')
 
   // Quick inline add states
@@ -90,12 +97,8 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
       batchYear: profileForm.batchYear.trim(),
       location: profileForm.location.trim(),
       dateOfBirth: profileForm.dateOfBirth?.trim() || '',
-      hideDob: profileForm.hideDob !== false,
       heightWeight: profileForm.heightWeight?.trim() || '',
       languages: profileForm.languages?.trim() || '',
-      exitStatus: profileForm.exitStatus?.trim() || 'Completed tenure',
-      conduct: profileForm.conduct?.trim() || 'As on certificate',
-      medicalCategory: profileForm.medicalCategory,
       educationCredit: profileForm.educationCredit.trim(),
       availability: profileForm.availability.trim(),
       openToWork: profileForm.openToWork !== false,
@@ -235,7 +238,10 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
                 <h1 className="text-xl font-semibold tracking-tight text-[#161816]">
                   {profile.fullName}
                 </h1>
-                <StatusText status="Verified" label="Service verified" />
+                <StatusText
+                  status={profile.identityLevel === 'Verified' ? 'Verified' : 'Pending'}
+                  label={profile.identityLevel || 'Self-declared'}
+                />
                 <button
                   type="button"
                   onClick={() => actions.updateProfile({ openToWork: !profile.openToWork })}
@@ -320,19 +326,19 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
           <div>
             <dt className="text-[11px] uppercase tracking-wider text-stone-400">Service No.</dt>
             <dd className="mt-0.5 font-mono text-xs font-medium text-[#161816]">
-              {profile.serviceCode}
+              {profile.serviceCode || '—'}
             </dd>
           </div>
           <div>
             <dt className="text-[11px] uppercase tracking-wider text-stone-400">Tenure / Exit</dt>
             <dd className="mt-0.5 font-mono text-xs font-medium text-[#161816]">
-              {profile.tenure} ({profile.batchYear})
+              {profile.tenure} ({profile.batchYear || '—'})
             </dd>
           </div>
           <div>
             <dt className="text-[11px] uppercase tracking-wider text-stone-400">Medical</dt>
             <dd className="mt-0.5 font-mono text-xs font-medium text-[#161816]">
-              {profile.medicalCategory}
+              {profile.medicalCategory || '—'}
             </dd>
           </div>
           <div>
@@ -344,7 +350,7 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
           <div>
             <dt className="text-[11px] uppercase tracking-wider text-stone-400">Date of birth</dt>
             <dd className="mt-0.5 text-xs font-medium text-[#161816]">
-              {profile.hideDob ? 'Hidden until approved' : profile.dateOfBirth || '—'}
+              {profile.dateOfBirth ? `${profile.dateOfBirth} (hidden until approved)` : '—'}
             </dd>
           </div>
           <div>
@@ -355,7 +361,7 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
           </div>
         </dl>
         <p className="text-[11px] text-stone-400">
-          Conduct: {profile.conduct || 'As on certificate'} · Exit: {profile.exitStatus || 'Completed tenure'} · Do not add unit names, postings or operation details.
+          Identity status updates to Verified when Verification Desk approves your Discharge Certificate. Service No., Medical, Conduct, and Exit fields are left blank (not set on the Admin screen). Do not add unit names, postings or operation details.
         </p>
       </section>
 
@@ -970,7 +976,7 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
               )}
               <div>
                 <p className="font-medium text-[#161816]">Profile photograph</p>
-                <p className="text-[11px] text-stone-500">Shown to verified employers on your dossier</p>
+                <p className="text-[11px] text-stone-500">Hidden from employers until you approve a request</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -1054,18 +1060,12 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-stone-700">Medical</label>
-              <select
-                value={profileForm.medicalCategory}
-                onChange={(e) =>
-                  setProfileForm((f) => ({ ...f, medicalCategory: e.target.value }))
-                }
-                className={inputCls}
-              >
-                {MEDICAL_CATEGORIES.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
+              <label className="mb-1 block text-xs font-medium text-stone-700">
+                Verification status
+              </label>
+              <div className="rounded-md border border-[#e2e0d8] bg-stone-50 px-3 py-2 text-xs text-stone-600">
+                {profile.identityLevel || 'Self-declared'} (Verification Desk only)
+              </div>
             </div>
           </div>
 
@@ -1151,15 +1151,9 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-stone-600">
-            <input
-              type="checkbox"
-              checked={profileForm.hideDob !== false}
-              onChange={(e) => setProfileForm((f) => ({ ...f, hideDob: e.target.checked }))}
-              className="h-3.5 w-3.5 accent-[#2d3a2e]"
-            />
-            Keep date of birth hidden until I approve a request
-          </label>
+          <p className="text-[11px] text-stone-500">
+            Date of birth is always hidden from employers until you approve a request.
+          </p>
 
           <div>
             <label className="mb-1 block text-xs font-medium text-stone-700">Summary</label>
@@ -1405,27 +1399,39 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
               DPDP Act 2023 consent record ({consents.length})
             </p>
             <ul className="mt-2 divide-y divide-[#eceae2] border-y border-[#e2e0d8]">
-              {consents.map((c) => (
-                <li key={c.id} className="flex items-start justify-between gap-3 py-2.5 text-xs">
-                  <div>
-                    <p className="font-medium text-[#161816]">{c.consentLabel}</p>
-                    <p className="text-stone-500">
-                      Policy {c.policyVersion} · {c.status === 'granted' ? `Granted ${formatDate(c.acceptedAt)}` : `Withdrawn ${formatDate(c.withdrawnAt)}`}
-                    </p>
-                  </div>
-                  {c.status === 'granted' ? (
-                    <button
-                      type="button"
-                      onClick={() => actions.withdrawConsent(c.id)}
-                      className="shrink-0 font-medium text-red-700 hover:underline underline-offset-4"
-                    >
-                      Withdraw
-                    </button>
-                  ) : (
-                    <span className="shrink-0 text-stone-400">Withdrawn</span>
-                  )}
-                </li>
-              ))}
+              {consents.map((c) => {
+                const latestForType = consents.find((item) => item.consentType === c.consentType)
+                const isLatest = latestForType?.id === c.id
+                return (
+                  <li key={c.id} className="flex items-start justify-between gap-3 py-2.5 text-xs">
+                    <div>
+                      <p className="font-medium text-[#161816]">{c.consentLabel}</p>
+                      <p className="text-stone-500">
+                        Policy {c.policyVersion} · {c.status === 'granted' ? `Granted ${formatDate(c.acceptedAt)}` : `Withdrawn ${formatDate(c.withdrawnAt)}`}
+                      </p>
+                    </div>
+                    {isLatest && c.status === 'granted' ? (
+                      <button
+                        type="button"
+                        onClick={() => actions.withdrawConsent(c.id)}
+                        className="shrink-0 font-medium text-red-700 hover:underline underline-offset-4"
+                      >
+                        Withdraw
+                      </button>
+                    ) : isLatest && c.status === 'withdrawn' ? (
+                      <button
+                        type="button"
+                        onClick={() => actions.regrantConsent(c.consentType)}
+                        className="shrink-0 font-medium text-[#2d3a2e] hover:underline underline-offset-4"
+                      >
+                        Give consent again
+                      </button>
+                    ) : (
+                      <span className="shrink-0 text-stone-400">History</span>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           </div>
 
@@ -1444,7 +1450,7 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
               Nominee (DPDP Act Section 14)
             </p>
             <p className="text-[11px] text-stone-500">
-              Person authorised to manage or erase your data in case of death or incapacity.
+              Contact details stored on file (no automated nominee login or self-service portal action).
             </p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
               <input
@@ -1482,6 +1488,96 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
             </select>
           </div>
 
+          {/* Change Password */}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setPwError('')
+              if (pwForm.newPassword !== pwForm.confirmPassword) {
+                setPwError('New password and confirmation do not match')
+                return
+              }
+              try {
+                await actions.changePassword({
+                  currentPassword: pwForm.currentPassword,
+                  newPassword: pwForm.newPassword,
+                })
+                setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+              } catch (err) {
+                setPwError(err.message || 'Could not update password')
+              }
+            }}
+            className="space-y-2 border-t border-[#e2e0d8] pt-4"
+          >
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              Change password
+            </p>
+            {pwError && (
+              <p className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-800">
+                {pwError}
+              </p>
+            )}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <input
+                required
+                type="password"
+                value={pwForm.currentPassword}
+                onChange={(e) => setPwForm((p) => ({ ...p, currentPassword: e.target.value }))}
+                placeholder="Current password"
+                className={inputCls}
+              />
+              <input
+                required
+                type="password"
+                value={pwForm.newPassword}
+                onChange={(e) => setPwForm((p) => ({ ...p, newPassword: e.target.value }))}
+                placeholder="New strong password"
+                className={inputCls}
+              />
+              <input
+                required
+                type="password"
+                value={pwForm.confirmPassword}
+                onChange={(e) => setPwForm((p) => ({ ...p, confirmPassword: e.target.value }))}
+                placeholder="Confirm new password"
+                className={inputCls}
+              />
+            </div>
+            <div className="flex justify-end">
+              <button type="submit" className={btnSecondary}>
+                Update password
+              </button>
+            </div>
+          </form>
+
+          {/* Security & Access Audit Log */}
+          <div className="border-t border-[#e2e0d8] pt-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              Security audit log — logins & document views ({auditLog.length})
+            </p>
+            {auditLog.length === 0 ? (
+              <p className="mt-2 text-xs text-stone-500">No login or document view events logged yet.</p>
+            ) : (
+              <ul className="mt-2 max-h-44 divide-y divide-[#eceae2] overflow-y-auto border-y border-[#e2e0d8]">
+                {auditLog.slice(0, 15).map((ev) => (
+                  <li key={ev.id} className="flex items-start justify-between gap-3 py-2 text-[11px]">
+                    <div>
+                      <p className="font-medium text-[#161816]">
+                        {ev.details || ev.eventType}
+                      </p>
+                      <p className="text-stone-500">
+                        {ev.actorLabel || ev.actorRole} · IP {ev.ipAddress || 'local'}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono text-stone-400">
+                      {formatDate(ev.createdAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
             <a href="#/legal/privacy" className="underline underline-offset-4 hover:text-[#161816]">
               DPDP Privacy Notice
@@ -1498,7 +1594,7 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
             <button
               type="button"
               onClick={async () => {
-                if (window.confirm('Are you sure you want to delete your account and clear all saved records?')) {
+                if (window.confirm('Delete your account? Your profile, documents, uploaded photos/files, jobs, and active sessions are removed immediately. Minimum registration metadata, consent records, and logs are kept access-restricted for 400 days.')) {
                   await actions.deleteAccount()
                   setSettingsOpen(false)
                 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Modal, StatusText, btnPrimary, btnSecondary, inputCls } from './UI'
-import { ACCESS_DURATIONS, formatDate, formatRelativeTime } from '../utils/helpers'
+import { ACCESS_DURATIONS, STANDARD_DOC_CHECKLIST, formatDate, formatRelativeTime } from '../utils/helpers'
 
 export default function CompaniesConsentView({ state, actions }) {
   const { companies, requests, documents, profile, activityLog } = state
@@ -14,12 +14,22 @@ export default function CompaniesConsentView({ state, actions }) {
   const [shareDuration, setShareDuration] = useState('90 days')
   const [sharePurpose, setSharePurpose] = useState('')
 
+  const todayIso = new Date().toISOString().slice(0, 10)
   const myRequests = requests.filter((r) => r.personId === profile.id)
   const pending = myRequests.filter((r) => r.status === 'Pending')
-  const approved = myRequests.filter((r) => r.status === 'Approved')
+  const approved = myRequests.filter(
+    (r) => r.status === 'Approved' && (!r.expiresAt || r.expiresAt >= todayIso),
+  )
 
   const getCompany = (id) => companies.find((c) => c.id === id)
   const getDoc = (id) => documents.find((d) => d.id === id)
+  const getDocLabel = (id) => {
+    if (String(id).startsWith('checklist:')) {
+      const key = id.slice('checklist:'.length)
+      return STANDARD_DOC_CHECKLIST.find((d) => d.key === key)?.title || 'Requested document'
+    }
+    return getDoc(id)?.title || 'Document'
+  }
   const connectedCompanyIds = new Set(approved.map((r) => r.companyId))
 
   const toggleDoc = (setter, docId) => {
@@ -66,7 +76,7 @@ export default function CompaniesConsentView({ state, actions }) {
                     <p className="mt-1.5 text-xs text-stone-500">
                       Requesting:{' '}
                       <span className="font-medium text-[#161816]">
-                        {req.documentIds.map((id) => getDoc(id)?.title || 'Document').join(', ')}
+                        {req.documentIds.map((id) => getDocLabel(id)).join(', ')}
                       </span>
                     </p>
                   </div>
@@ -82,7 +92,10 @@ export default function CompaniesConsentView({ state, actions }) {
                       type="button"
                       onClick={() => {
                         setReviewReq(req)
-                        setSelectedDocs([...req.documentIds])
+                        const directDocs = req.documentIds.filter((id) => Boolean(getDoc(id)))
+                        setSelectedDocs(
+                          directDocs.length > 0 ? directDocs : documents.slice(0, 2).map((d) => d.id),
+                        )
                         setDuration(req.requestedDuration || '90 days')
                       }}
                       className={btnPrimary}
@@ -270,19 +283,24 @@ export default function CompaniesConsentView({ state, actions }) {
         {reviewReq && (
           <div className="space-y-4">
             <div className="divide-y divide-[#eceae2] border-y border-[#e2e0d8]">
-              {reviewReq.documentIds.map((docId) => {
-                const doc = getDoc(docId)
-                if (!doc) return null
-                return (
+              {documents.length === 0 ? (
+                <p className="py-4 text-xs text-stone-500">
+                  No documents uploaded in your vault yet. Upload documents first before approving.
+                </p>
+              ) : (
+                (reviewReq.documentIds.some((id) => Boolean(getDoc(id)))
+                  ? reviewReq.documentIds.map((id) => getDoc(id)).filter(Boolean)
+                  : documents
+                ).map((doc) => (
                   <label
-                    key={docId}
+                    key={doc.id}
                     className="flex cursor-pointer items-center justify-between gap-3 py-3 text-sm"
                   >
                     <span className="flex items-center gap-3">
                       <input
                         type="checkbox"
-                        checked={selectedDocs.includes(docId)}
-                        onChange={() => toggleDoc(setSelectedDocs, docId)}
+                        checked={selectedDocs.includes(doc.id)}
+                        onChange={() => toggleDoc(setSelectedDocs, doc.id)}
                         className="h-4 w-4 rounded border-stone-300 accent-[#2d3a2e]"
                       />
                       <span>
@@ -292,8 +310,8 @@ export default function CompaniesConsentView({ state, actions }) {
                     </span>
                     <StatusText status={doc.status} />
                   </label>
-                )
-              })}
+                ))
+              )}
             </div>
 
             <div>
@@ -311,6 +329,10 @@ export default function CompaniesConsentView({ state, actions }) {
                 Free for you. Access ends after {duration}. You can cancel it sooner.
               </p>
             </div>
+
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-950">
+              <span className="font-semibold">What approving reveals:</span> Approving even one document reveals your selected document(s) and reference numbers <span className="font-medium">along with</span> your profile photo, date of birth, bio, medical category (if set), and verified service number (if set) to this employer until {duration === 'Until revoked' ? 'you revoke it' : `${duration} passes`}.
+            </p>
 
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setReviewReq(null)} className={btnSecondary}>
@@ -382,6 +404,9 @@ export default function CompaniesConsentView({ state, actions }) {
                   <option key={d} value={d}>{d}</option>
                 ))}
               </select>
+              <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-950">
+                <span className="font-semibold">What sharing reveals:</span> Sharing even one document also reveals your profile photo, date of birth, bio, medical category (if set), and verified service number (if set) to {shareCompany.name} until expiry or revocation.
+              </p>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-stone-700">Note (optional)</label>

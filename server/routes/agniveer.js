@@ -1,14 +1,50 @@
 import express from 'express'
-import { db, logActivity } from '../db.js'
+import { db, logActivity, logAuditEvent } from '../db.js'
+import { archiveDeletedUserAndPurgeLive } from '../retention.js'
 import { clearSessionCookie, generateId, maskIdentifier } from '../auth.js'
-import { requireAuth, requireRole, upload, uploadImage } from '../middleware.js'
+import {
+  enforceTotalMultipartSize,
+  enforceUploadSizeLimit,
+  rejectAadhaarInBody,
+  requireAuth,
+  requireRole,
+  upload,
+  uploadImage,
+} from '../middleware.js'
 import { deleteStoredFile, readStoredFile, saveUploadedFile } from '../storage.js'
-import { buildWorkspaceForUser, canCompanyAccessDoc } from '../hydrate.js'
+import {
+  buildAgniveerExport,
+  buildWorkspaceForUser,
+  canCompanyAccessDoc,
+  hasActiveConsents,
+  hasActiveEmployerApproval,
+  isCandidateVisibleToEmployers,
+} from '../hydrate.js'
 
 const router = express.Router()
 
+const FORBIDDEN_VERIFIED_PROFILE_FIELDS = [
+  'identityLevel',
+  'identity_level',
+  'serviceCode',
+  'service_code',
+  'medicalCategory',
+  'medical_category',
+  'exitStatus',
+  'exit_status',
+  'conduct',
+]
+
 router.put('/profile', requireRole('agniveer'), async (req, res) => {
   const b = req.body || {}
+  for (const field of FORBIDDEN_VERIFIED_PROFILE_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(b, field)) {
+      return res.status(403).json({
+        error: 'Verified service fields (identity level, service number, medical category, exit status, conduct) can only be set by Verification Desk',
+      })
+    }
+  }
+
   const current = await db.prepare('SELECT * FROM agniveer_profiles WHERE user_id = ?').get(req.user.id)
   if (!current) return res.status(404).json({ error: 'Profile not found' })
 
@@ -20,14 +56,11 @@ router.put('/profile', requireRole('agniveer'), async (req, res) => {
         tenure = ?,
         trade = ?,
         batch_year = ?,
-        exit_status = ?,
-        conduct = ?,
         location = ?,
         date_of_birth = ?,
         hide_dob = ?,
         height_weight = ?,
         languages = ?,
-        medical_category = ?,
         education_credit = ?,
         open_to_work = ?,
         availability = ?,
@@ -44,14 +77,11 @@ router.put('/profile', requireRole('agniveer'), async (req, res) => {
       b.tenure ?? current.tenure,
       b.trade ?? current.trade,
       b.batchYear ?? current.batch_year,
-      b.exitStatus ?? current.exit_status,
-      b.conduct ?? current.conduct,
       b.location ?? current.location,
       b.dateOfBirth ?? current.date_of_birth,
       b.hideDob === undefined ? current.hide_dob : b.hideDob ? 1 : 0,
       b.heightWeight ?? current.height_weight,
       b.languages ?? current.languages,
-      b.medicalCategory ?? current.medical_category,
       b.educationCredit ?? current.education_credit,
       b.openToWork === undefined ? current.open_to_work : b.openToWork ? 1 : 0,
       b.availability ?? current.availability,
@@ -68,7 +98,14 @@ router.put('/profile', requireRole('agniveer'), async (req, res) => {
 })
 
 // Profile Photo upload, delete & authenticated view
-router.post('/photo', requireRole('agniveer'), uploadImage.single('photo'), async (req, res) => {
+router.post(
+  '/photo',
+  requireRole('agniveer'),
+  enforceUploadSizeLimit,
+  uploadImage.single('photo'),
+  enforceTotalMultipartSize,
+  rejectAadhaarInBody,
+  async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'Please select an image file (PNG, JPG, or WEBP)' })
   }
@@ -117,6 +154,17 @@ router.get('/photo/:userId', requireAuth, async (req, res) => {
       .get(req.user.id)
     if (!comp || comp.trust_tier === 'Pending review') {
       return res.status(403).json({ error: 'Employer verification pending before viewing candidate photos' })
+    }
+    if (!(await hasActiveConsents(req.user.id, 'company'))) {
+      return res.status(403).json({ error: 'Employer consent is withdrawn; restore consent to access candidate photos' })
+    }
+    const visible = await isCandidateVisibleToEmployers(req.params.userId)
+    if (!visible) {
+      return res.status(403).json({ error: 'Candidate profile is not visible to employers' })
+    }
+    const approved = await hasActiveEmployerApproval(comp.id, req.params.userId)
+    if (!approved) {
+      return res.status(403).json({ error: 'Candidate photo is hidden until access is approved' })
     }
   }
   const row = await db
@@ -271,7 +319,14 @@ router.delete('/abilities/:id', requireRole('agniveer'), async (req, res) => {
 })
 
 // Documents (supports real multipart file upload OR JSON metadata)
-router.post('/documents', requireRole('agniveer'), upload.single('file'), async (req, res) => {
+router.post(
+  '/documents',
+  requireRole('agniveer'),
+  enforceUploadSizeLimit,
+  upload.single('file'),
+  enforceTotalMultipartSize,
+  rejectAadhaarInBody,
+  async (req, res) => {
   const b = req.body || {}
   if (!b.title || !String(b.title).trim() || !b.issuer || !String(b.issuer).trim()) {
     return res.status(400).json({ error: 'Document title and issuer are required' })
@@ -338,12 +393,14 @@ router.get('/documents/:id/file', requireAuth, async (req, res) => {
   if (!doc) return res.status(404).json({ error: 'Document not found' })
 
   let allowed = false
+  let viewerLabel = req.user.email || req.user.phone || req.user.role
   if (req.user.role === 'admin' || doc.user_id === req.user.id) {
     allowed = true
   } else if (req.user.role === 'company') {
-    const comp = await db.prepare('SELECT id FROM companies WHERE owner_user_id = ?').get(req.user.id)
+    const comp = await db.prepare('SELECT id, name FROM companies WHERE owner_user_id = ?').get(req.user.id)
     if (comp && (await canCompanyAccessDoc(comp.id, doc.user_id, doc.id))) {
       allowed = true
+      viewerLabel = comp.name
     }
   }
 
@@ -359,6 +416,18 @@ router.get('/documents/:id/file', requireAuth, async (req, res) => {
   if (!fileBuf) {
     return res.status(404).json({ error: 'Uploaded file not found in storage' })
   }
+
+  await logAuditEvent({
+    eventType: 'document_view',
+    actorUserId: req.user.id,
+    actorRole: req.user.role,
+    actorLabel: viewerLabel,
+    targetUserId: doc.user_id,
+    resourceType: 'agniveer_document',
+    resourceId: doc.id,
+    details: `Viewed document: ${doc.title}`,
+    req,
+  })
 
   res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream')
   res.setHeader('Content-Disposition', `inline; filename="${doc.file_name || 'document'}"`)
@@ -405,6 +474,25 @@ router.post('/consents/:id/withdraw', requireRole('agniveer', 'company'), async 
         "UPDATE consent_requests SET status = 'Revoked', responded_at = ? WHERE person_id = ? AND status = 'Approved'",
       )
       .run(now, req.user.id)
+    await db
+      .prepare(
+        "UPDATE consent_requests SET status = 'Cancelled', responded_at = ? WHERE person_id = ? AND status = 'Pending'",
+      )
+      .run(now, req.user.id)
+  } else if (req.user.role === 'company') {
+    const comp = await db.prepare('SELECT id FROM companies WHERE owner_user_id = ?').get(req.user.id)
+    if (comp) {
+      await db
+        .prepare(
+          "UPDATE consent_requests SET status = 'Revoked', responded_at = ? WHERE company_id = ? AND status = 'Approved'",
+        )
+        .run(now, comp.id)
+      await db
+        .prepare(
+          "UPDATE consent_requests SET status = 'Cancelled', responded_at = ? WHERE company_id = ? AND status = 'Pending'",
+        )
+        .run(now, comp.id)
+    }
   }
 
   await logActivity(req.user.id, req.user.email || req.user.phone || 'User', `Withdrew consent: ${row.consent_label}`, 'revoke')
@@ -412,26 +500,14 @@ router.post('/consents/:id/withdraw', requireRole('agniveer', 'company'), async 
 })
 
 router.get('/export', requireRole('agniveer'), async (req, res) => {
-  const data = await buildWorkspaceForUser(req.user)
+  const data = await buildAgniveerExport(req.user)
   res.setHeader('Content-Type', 'application/json')
   res.setHeader('Content-Disposition', `attachment; filename="swastik_cmd_${req.user.id}.json"`)
   res.send(JSON.stringify(data, null, 2))
 })
 
 router.delete('/account', requireRole('agniveer'), async (req, res) => {
-  const profile = await db
-    .prepare('SELECT photo_storage_path FROM agniveer_profiles WHERE user_id = ?')
-    .get(req.user.id)
-  if (profile?.photo_storage_path) {
-    await deleteStoredFile(profile.photo_storage_path)
-  }
-  const docs = await db.prepare('SELECT storage_path FROM documents WHERE user_id = ?').all(req.user.id)
-  for (const d of docs) {
-    if (d.storage_path) {
-      await deleteStoredFile(d.storage_path)
-    }
-  }
-  await db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id)
+  await archiveDeletedUserAndPurgeLive({ userId: req.user.id })
   clearSessionCookie(res)
   res.json({ ok: true })
 })

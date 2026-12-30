@@ -1,9 +1,18 @@
 import express from 'express'
-import { db, logActivity } from '../db.js'
-import { generateId } from '../auth.js'
-import { requireAuth, requireRole, upload, uploadImage } from '../middleware.js'
+import { db, logActivity, logAuditEvent } from '../db.js'
+import { archiveDeletedUserAndPurgeLive } from '../retention.js'
+import { clearSessionCookie, generateId } from '../auth.js'
+import {
+  enforceTotalMultipartSize,
+  enforceUploadSizeLimit,
+  rejectAadhaarInBody,
+  requireAuth,
+  requireRole,
+  upload,
+  uploadImage,
+} from '../middleware.js'
 import { deleteStoredFile, readStoredFile, saveUploadedFile } from '../storage.js'
-import { buildWorkspaceForUser } from '../hydrate.js'
+import { buildCompanyExport, buildWorkspaceForUser, hasActiveConsents } from '../hydrate.js'
 
 const router = express.Router()
 
@@ -25,6 +34,33 @@ router.put('/profile', requireRole('company'), async (req, res) => {
   if (!company) return res.status(404).json({ error: 'Company profile not found' })
 
   const b = req.body || {}
+  const nextName = b.name !== undefined ? String(b.name).trim() : company.name
+  const nextIndustry = b.industry !== undefined ? String(b.industry).trim() : company.industry
+  const nextLocation = b.location !== undefined ? String(b.location).trim() : company.location
+  const nextEmployees = b.employees !== undefined ? String(b.employees).trim() : company.employees
+  const nextContactEmail = b.contactEmail !== undefined ? String(b.contactEmail).trim().toLowerCase() : company.contact_email
+  const nextCin = b.cin !== undefined ? String(b.cin).trim().toUpperCase() : (company.cin || '')
+  const nextGstin = b.gstin !== undefined ? String(b.gstin).trim().toUpperCase() : (company.gstin || '')
+  const nextPsaraNumber = b.psaraNumber !== undefined ? String(b.psaraNumber).trim() : (company.psara_number || '')
+  const nextPsaraValidUntil = b.psaraValidUntil !== undefined ? String(b.psaraValidUntil).trim() : (company.psara_valid_until || '')
+  const nextDescription = b.description !== undefined ? String(b.description).trim() : company.description
+
+  if (!nextName || nextName.length < 3) {
+    return res.status(400).json({ error: 'Valid registered company name is required' })
+  }
+  if (nextGstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(nextGstin)) {
+    return res.status(400).json({ error: 'Enter a valid 15-character GSTIN' })
+  }
+
+  const identityChanged =
+    nextName !== company.name ||
+    nextCin !== (company.cin || '') ||
+    nextGstin !== (company.gstin || '') ||
+    nextPsaraNumber !== (company.psara_number || '') ||
+    nextPsaraValidUntil !== (company.psara_valid_until || '')
+
+  const nextTrustTier = identityChanged ? 'Pending review' : company.trust_tier
+
   await db
     .prepare(`
       UPDATE companies SET
@@ -37,29 +73,58 @@ router.put('/profile', requireRole('company'), async (req, res) => {
         gstin = ?,
         psara_number = ?,
         psara_valid_until = ?,
-        description = ?
+        description = ?,
+        trust_tier = ?
       WHERE id = ?
     `)
     .run(
-      b.name ?? company.name,
-      b.industry ?? company.industry,
-      b.location ?? company.location,
-      b.employees ?? company.employees,
-      b.contactEmail ?? company.contact_email,
-      b.cin ?? company.cin,
-      b.gstin ?? company.gstin,
-      b.psaraNumber ?? company.psara_number,
-      b.psaraValidUntil ?? company.psara_valid_until,
-      b.description ?? company.description,
+      nextName,
+      nextIndustry,
+      nextLocation,
+      nextEmployees,
+      nextContactEmail,
+      nextCin,
+      nextGstin,
+      nextPsaraNumber,
+      nextPsaraValidUntil,
+      nextDescription,
+      nextTrustTier,
       company.id,
     )
 
-  await logActivity(req.user.id, b.name ?? company.name, 'Updated company profile & compliance identifiers', 'profile')
+  if (identityChanged) {
+    await db
+      .prepare(`
+        UPDATE company_compliance_docs SET
+          status = 'Pending',
+          rejection_reason = '',
+          verified_by = NULL,
+          verified_at = NULL
+        WHERE company_id = ?
+      `)
+      .run(company.id)
+  }
+
+  await logActivity(
+    req.user.id,
+    nextName,
+    identityChanged
+      ? 'Updated company identity/licence identifiers — verification reset to Pending review'
+      : 'Updated company profile details',
+    'profile',
+  )
   res.json(await buildWorkspaceForUser(req.user))
 })
 
 // Company Logo upload, delete & view
-router.post('/logo', requireRole('company'), uploadImage.single('logo'), async (req, res) => {
+router.post(
+  '/logo',
+  requireRole('company'),
+  enforceUploadSizeLimit,
+  uploadImage.single('logo'),
+  enforceTotalMultipartSize,
+  rejectAadhaarInBody,
+  async (req, res) => {
   const company = await getOwnedCompany(req.user.id)
   if (!company) return res.status(404).json({ error: 'Company not found' })
   if (!req.file) return res.status(400).json({ error: 'Please select a logo image (PNG, JPG, WEBP)' })
@@ -97,7 +162,14 @@ router.get('/:companyId/logo', async (req, res) => {
 })
 
 // Company Office / Site Images upload, delete & view
-router.post('/office-images', requireRole('company'), uploadImage.array('images', 8), async (req, res) => {
+router.post(
+  '/office-images',
+  requireRole('company'),
+  enforceUploadSizeLimit,
+  uploadImage.array('images', 8),
+  enforceTotalMultipartSize,
+  rejectAadhaarInBody,
+  async (req, res) => {
   const company = await getOwnedCompany(req.user.id)
   if (!company) return res.status(404).json({ error: 'Company not found' })
 
@@ -170,7 +242,14 @@ router.get('/:companyId/office-images/:imageId', async (req, res) => {
   res.send(buf)
 })
 
-router.post('/compliance-docs', requireRole('company'), upload.single('file'), async (req, res) => {
+router.post(
+  '/compliance-docs',
+  requireRole('company'),
+  enforceUploadSizeLimit,
+  upload.single('file'),
+  enforceTotalMultipartSize,
+  rejectAadhaarInBody,
+  async (req, res) => {
   const company = await getOwnedCompany(req.user.id)
   if (!company) return res.status(404).json({ error: 'Company not found' })
 
@@ -178,16 +257,19 @@ router.post('/compliance-docs', requireRole('company'), upload.single('file'), a
   if (!docKey || !COMPANY_DOC_TITLES[docKey]) {
     return res.status(400).json({ error: 'Valid compliance document key is required' })
   }
+  if (!req.file) {
+    return res.status(400).json({ error: 'Please attach a document file (PDF, PNG, JPG, WEBP)' })
+  }
 
   const now = new Date().toISOString()
   const existing = await db
     .prepare('SELECT * FROM company_compliance_docs WHERE company_id = ? AND doc_key = ?')
     .get(company.id, docKey)
 
-  const newStoragePath = req.file ? await saveUploadedFile(req.file) : null
+  const newStoragePath = await saveUploadedFile(req.file)
 
   if (existing) {
-    if (existing.storage_path && newStoragePath) {
+    if (existing.storage_path) {
       await deleteStoredFile(existing.storage_path)
     }
     await db
@@ -195,6 +277,8 @@ router.post('/compliance-docs', requireRole('company'), upload.single('file'), a
         UPDATE company_compliance_docs SET
           status = 'Pending',
           rejection_reason = '',
+          verified_by = NULL,
+          verified_at = NULL,
           file_name = ?,
           storage_path = ?,
           mime_type = ?,
@@ -203,10 +287,10 @@ router.post('/compliance-docs', requireRole('company'), upload.single('file'), a
         WHERE id = ?
       `)
       .run(
-        req.file?.originalname || req.body?.fileName || existing.file_name || `${docKey}.pdf`,
-        newStoragePath || existing.storage_path,
-        req.file?.mimetype || existing.mime_type,
-        req.file?.size || existing.file_size || 0,
+        req.file.originalname || `${docKey}.pdf`,
+        newStoragePath,
+        req.file.mimetype || 'application/pdf',
+        req.file.size || 0,
         now,
         existing.id,
       )
@@ -222,13 +306,16 @@ router.post('/compliance-docs', requireRole('company'), upload.single('file'), a
         company.id,
         docKey,
         COMPANY_DOC_TITLES[docKey],
-        req.file?.originalname || req.body?.fileName || `${docKey}.pdf`,
+        req.file.originalname || `${docKey}.pdf`,
         newStoragePath,
-        req.file?.mimetype || null,
-        req.file?.size || 0,
+        req.file.mimetype || 'application/pdf',
+        req.file.size || 0,
         now,
       )
   }
+
+  // Re-upload or new compliance upload resets company status to Pending review until verified
+  await db.prepare('UPDATE companies SET trust_tier = ? WHERE id = ?').run('Pending review', company.id)
 
   await logActivity(req.user.id, company.name, `Uploaded ${COMPANY_DOC_TITLES[docKey]} for verification`, 'upload')
   res.status(201).json(await buildWorkspaceForUser(req.user))
@@ -237,6 +324,10 @@ router.post('/compliance-docs', requireRole('company'), upload.single('file'), a
 router.get('/compliance-docs/:id/file', requireAuth, async (req, res) => {
   const doc = await db.prepare('SELECT * FROM company_compliance_docs WHERE id = ?').get(req.params.id)
   if (!doc) return res.status(404).json({ error: 'Compliance document not found' })
+
+  const docCompany = await db
+    .prepare('SELECT id, name, owner_user_id FROM companies WHERE id = ?')
+    .get(doc.company_id)
 
   let allowed = req.user.role === 'admin'
   if (!allowed && req.user.role === 'company') {
@@ -249,6 +340,18 @@ router.get('/compliance-docs/:id/file', requireAuth, async (req, res) => {
   const fileBuf = await readStoredFile(doc.storage_path)
   if (!fileBuf) return res.status(404).json({ error: 'File not found in storage' })
 
+  await logAuditEvent({
+    eventType: 'document_view',
+    actorUserId: req.user.id,
+    actorRole: req.user.role,
+    actorLabel: req.user.role === 'admin' ? 'Verification Desk' : docCompany?.name || 'Company',
+    targetUserId: docCompany?.owner_user_id || null,
+    resourceType: 'company_compliance_doc',
+    resourceId: doc.id,
+    details: `Viewed compliance document: ${doc.title}`,
+    req,
+  })
+
   res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream')
   res.setHeader('Content-Disposition', `inline; filename="${doc.file_name || 'compliance_doc'}"`)
   res.send(fileBuf)
@@ -257,6 +360,16 @@ router.get('/compliance-docs/:id/file', requireAuth, async (req, res) => {
 router.post('/jobs', requireRole('company'), async (req, res) => {
   const company = await getOwnedCompany(req.user.id)
   if (!company) return res.status(404).json({ error: 'Company not found' })
+  if (company.trust_tier === 'Pending review') {
+    return res.status(403).json({
+      error: 'Company verification is Pending review. Wait for Verification Desk approval before publishing job posts.',
+    })
+  }
+  if (!(await hasActiveConsents(req.user.id, 'company'))) {
+    return res.status(403).json({
+      error: 'Employer consent is withdrawn. Restore consent before publishing job posts.',
+    })
+  }
 
   const b = req.body || {}
   if (!b.title || !String(b.title).trim()) {
@@ -307,6 +420,9 @@ router.delete('/jobs/:id', requireRole('company'), async (req, res) => {
 router.post('/shortlist/:personId', requireRole('company'), async (req, res) => {
   const company = await getOwnedCompany(req.user.id)
   if (!company) return res.status(404).json({ error: 'Company not found' })
+  if (!(await hasActiveConsents(req.user.id, 'company'))) {
+    return res.status(403).json({ error: 'Employer consent is withdrawn' })
+  }
 
   const exists = await db
     .prepare('SELECT 1 FROM shortlists WHERE company_id = ? AND person_id = ?')
@@ -323,6 +439,21 @@ router.post('/shortlist/:personId', requireRole('company'), async (req, res) => 
   }
 
   res.json(await buildWorkspaceForUser(req.user))
+})
+
+router.get('/export', requireRole('company'), async (req, res) => {
+  const company = await getOwnedCompany(req.user.id)
+  if (!company) return res.status(404).json({ error: 'Company not found' })
+  const data = await buildCompanyExport(req.user)
+  res.setHeader('Content-Type', 'application/json')
+  res.setHeader('Content-Disposition', `attachment; filename="swastik_cmd_${company.id}.json"`)
+  res.send(JSON.stringify(data, null, 2))
+})
+
+router.delete('/account', requireRole('company'), async (req, res) => {
+  await archiveDeletedUserAndPurgeLive({ userId: req.user.id })
+  clearSessionCookie(res)
+  res.json({ ok: true })
 })
 
 export default router

@@ -41,7 +41,19 @@ function resolveSessionSecret() {
 const SESSION_SECRET = resolveSessionSecret()
 
 export const SESSION_COOKIE = 'swastik_session'
-const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7 // 7 days
+export const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7 // 7 days
+export const ALLOWED_DURATIONS = new Set(['7 days', '30 days', '90 days', '1 year', 'Until revoked'])
+
+export function isValidDuration(duration) {
+  return typeof duration === 'string' && ALLOWED_DURATIONS.has(duration)
+}
+
+export function hashOtpCode(code) {
+  return crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(`otp:${String(code).trim()}`)
+    .digest('hex')
+}
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex')
@@ -83,7 +95,7 @@ export function verifySessionToken(token) {
   }
   try {
     const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
-    if (!parsed || !parsed.userId || !parsed.exp || parsed.exp < Date.now()) {
+    if (!parsed || !parsed.userId || !parsed.sid || !parsed.exp || parsed.exp < Date.now()) {
       return null
     }
     return parsed

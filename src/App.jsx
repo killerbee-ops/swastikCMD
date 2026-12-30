@@ -55,6 +55,7 @@ export default function App() {
     registerAgniveer,
     registerCompany,
     logout,
+    changePassword,
     updateProfile,
     addDocument,
     deleteDocument,
@@ -91,7 +92,9 @@ export default function App() {
     deleteCompanyOfficeImage,
     setLanguage,
     deleteAccount,
+    deleteCompanyAccount,
     withdrawConsent,
+    regrantConsent,
     submitGrievance,
     resolveGrievance,
   } = useAppState()
@@ -159,7 +162,10 @@ export default function App() {
     deleteCompanyOfficeImage,
     setLanguage,
     deleteAccount,
+    deleteCompanyAccount,
+    changePassword,
     withdrawConsent,
+    regrantConsent,
     submitGrievance,
     resolveGrievance,
   }
@@ -226,6 +232,7 @@ export default function App() {
         <LoginView
           key="admin-login"
           portal="admin"
+          otpEnabled={Boolean(state.otpEnabled)}
           onBack={() => navigate('#/')}
           onLogin={login}
           onRequestOtp={requestOtp}
@@ -263,6 +270,7 @@ export default function App() {
         <LoginView
           key="agniveer-login"
           portal="agniveer"
+          otpEnabled={Boolean(state.otpEnabled)}
           onBack={() => navigate('#/')}
           onLogin={login}
           onRequestOtp={requestOtp}
@@ -299,6 +307,7 @@ export default function App() {
         <LoginView
           key="company-login"
           portal="company"
+          otpEnabled={Boolean(state.otpEnabled)}
           onBack={() => navigate('#/')}
           onLogin={login}
           onRequestOtp={requestOtp}
