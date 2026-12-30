@@ -26,10 +26,41 @@ const RAW_PG_URL =
 
 export const DB_MODE = RAW_PG_URL ? 'postgres' : 'sqlite'
 
-function buildPgPoolConfig(connStr) {
+export function resolveDbCaCert() {
+  const raw = String(
+    process.env.SWASTIK_DB_CA_CERT ||
+      process.env.POSTGRES_CA_CERT ||
+      process.env.PG_CA_CERT ||
+      process.env.SUPABASE_DB_CA ||
+      process.env.PGSSLROOTCERT ||
+      '',
+  ).trim()
+  if (!raw) return undefined
+  const normalized = raw.replace(/\\n/g, '\n').trim()
+  if (normalized.includes('BEGIN CERTIFICATE')) {
+    return normalized
+  }
+  if (fs.existsSync(raw)) {
+    return fs.readFileSync(raw, 'utf8').trim()
+  }
+  try {
+    const decoded = Buffer.from(raw, 'base64').toString('utf8').trim()
+    if (decoded.includes('BEGIN CERTIFICATE')) {
+      return decoded
+    }
+  } catch {}
+  return normalized
+}
+
+export function buildPgPoolConfig(connStr) {
+  const ca = resolveDbCaCert()
+  const sslConfig = { rejectUnauthorized: true, ...(ca ? { ca } : {}) }
   try {
     const parsed = new URL(connStr)
-    const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'
+    const isLocal =
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname === '::1'
     parsed.searchParams.delete('sslmode')
     parsed.searchParams.delete('supa')
     return {
@@ -37,7 +68,7 @@ function buildPgPoolConfig(connStr) {
       max: 5,
       idleTimeoutMillis: 10000,
       connectionTimeoutMillis: 10000,
-      ssl: isLocal ? false : { rejectUnauthorized: false },
+      ssl: isLocal ? false : sslConfig,
     }
   } catch {
     return {
@@ -45,7 +76,7 @@ function buildPgPoolConfig(connStr) {
       max: 5,
       idleTimeoutMillis: 10000,
       connectionTimeoutMillis: 10000,
-      ssl: { rejectUnauthorized: false },
+      ssl: sslConfig,
     }
   }
 }
@@ -378,6 +409,30 @@ const PG_SCHEMA_SQL = `
     count INTEGER NOT NULL DEFAULT 0,
     reset_at BIGINT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    revoked_at TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS audit_log (
+    id TEXT PRIMARY KEY,
+    event_type TEXT NOT NULL,
+    actor_user_id TEXT,
+    actor_role TEXT NOT NULL DEFAULT '',
+    actor_label TEXT NOT NULL DEFAULT '',
+    target_user_id TEXT,
+    resource_type TEXT NOT NULL DEFAULT '',
+    resource_id TEXT NOT NULL DEFAULT '',
+    details TEXT NOT NULL DEFAULT '',
+    ip_address TEXT NOT NULL DEFAULT '',
+    user_agent TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
 `
 
 const PG_INDEXES_AND_RLS_SQL = `
@@ -396,6 +451,9 @@ const PG_INDEXES_AND_RLS_SQL = `
   CREATE INDEX IF NOT EXISTS idx_activity_user ON activity_log (user_id, timestamp DESC);
   CREATE INDEX IF NOT EXISTS idx_consent_user ON consent_ledger (user_id, accepted_at DESC);
   CREATE INDEX IF NOT EXISTS idx_grievances_user ON grievances (user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_audit_target ON audit_log (target_user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log (actor_user_id, created_at DESC);
 
   ALTER TABLE users ENABLE ROW LEVEL SECURITY;
   ALTER TABLE otp_codes ENABLE ROW LEVEL SECURITY;
@@ -416,6 +474,8 @@ const PG_INDEXES_AND_RLS_SQL = `
   ALTER TABLE grievances ENABLE ROW LEVEL SECURITY;
   ALTER TABLE file_blobs ENABLE ROW LEVEL SECURITY;
   ALTER TABLE rate_limits ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
 `
 
 export async function recordConsent(userId, role, consentType, consentLabel, req = null) {
@@ -450,6 +510,46 @@ export async function logActivity(userId, actor, action, type) {
       'INSERT INTO activity_log (id, user_id, actor, action, type, timestamp) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
     )
     .run(generateId('act'), userId || null, actor, action, type, new Date().toISOString())
+}
+
+export async function logAuditEvent({
+  eventType,
+  actorUserId = null,
+  actorRole = '',
+  actorLabel = '',
+  targetUserId = null,
+  resourceType = '',
+  resourceId = '',
+  details = '',
+  req = null,
+}) {
+  const ip =
+    req?.headers?.['x-forwarded-for']?.split(',')[0]?.trim() ||
+    req?.socket?.remoteAddress ||
+    'local'
+  const ua = String(req?.headers?.['user-agent'] || '').slice(0, 160)
+  await db
+    .prepare(`
+      INSERT INTO audit_log (
+        id, event_type, actor_user_id, actor_role, actor_label,
+        target_user_id, resource_type, resource_id, details, ip_address, user_agent, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO NOTHING
+    `)
+    .run(
+      generateId('aud'),
+      String(eventType || 'event'),
+      actorUserId || null,
+      String(actorRole || ''),
+      String(actorLabel || ''),
+      targetUserId || null,
+      String(resourceType || ''),
+      String(resourceId || ''),
+      String(details || ''),
+      ip,
+      ua,
+      new Date().toISOString(),
+    )
 }
 
 async function seedIfEmpty() {

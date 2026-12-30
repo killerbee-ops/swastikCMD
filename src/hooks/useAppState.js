@@ -26,6 +26,7 @@ async function apiFetch(url, options = {}) {
 const EMPTY_STATE = {
   loading: true,
   authenticated: false,
+  otpEnabled: false,
   user: null,
   language: 'English',
   activeCompanyId: '',
@@ -39,6 +40,7 @@ const EMPTY_STATE = {
   requests: [],
   applications: [],
   activityLog: [],
+  auditLog: [],
   consents: [],
   grievances: [],
   policyVersion: '2026.1-IN',
@@ -70,6 +72,7 @@ export function useAppState() {
         ...EMPTY_STATE,
         loading: false,
         authenticated: false,
+        otpEnabled: Boolean(payload.otpEnabled ?? payload.catalog?.otpEnabled),
         companies: payload.catalog?.companies || [],
       })
       return
@@ -211,6 +214,19 @@ export function useAppState() {
     await refreshSession()
     notify('Signed out', 'info')
   }, [refreshSession, notify])
+
+  const changePassword = useCallback(
+    ({ currentPassword, newPassword }) =>
+      runAction(
+        () =>
+          apiFetch('/api/auth/change-password', {
+            method: 'POST',
+            body: JSON.stringify({ currentPassword, newPassword }),
+          }),
+        'Password updated',
+      ),
+    [runAction],
+  )
 
   // Agniveer profile, habits, abilities, documents
   const updateProfile = useCallback(
@@ -664,6 +680,12 @@ export function useAppState() {
     notify('Account deleted', 'info')
   }, [refreshSession, notify])
 
+  const deleteCompanyAccount = useCallback(async () => {
+    await apiFetch('/api/company/account', { method: 'DELETE' })
+    await refreshSession()
+    notify('Company account deleted', 'info')
+  }, [refreshSession, notify])
+
   const withdrawConsent = useCallback(
     (consentId) =>
       runAction(
@@ -713,6 +735,7 @@ export function useAppState() {
     registerAgniveer,
     registerCompany,
     logout,
+    changePassword,
     updateProfile,
     addDocument,
     deleteDocument,
@@ -749,6 +772,7 @@ export function useAppState() {
     deleteCompanyOfficeImage,
     setLanguage,
     deleteAccount,
+    deleteCompanyAccount,
     withdrawConsent,
     submitGrievance,
     resolveGrievance,

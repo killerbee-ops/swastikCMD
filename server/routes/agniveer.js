@@ -1,7 +1,15 @@
 import express from 'express'
-import { db, logActivity } from '../db.js'
+import { db, logActivity, logAuditEvent } from '../db.js'
 import { clearSessionCookie, generateId, maskIdentifier } from '../auth.js'
-import { requireAuth, requireRole, upload, uploadImage } from '../middleware.js'
+import {
+  enforceTotalMultipartSize,
+  enforceUploadSizeLimit,
+  rejectAadhaarInBody,
+  requireAuth,
+  requireRole,
+  upload,
+  uploadImage,
+} from '../middleware.js'
 import { deleteStoredFile, readStoredFile, saveUploadedFile } from '../storage.js'
 import { buildWorkspaceForUser, canCompanyAccessDoc, hasActiveEmployerApproval, isCandidateVisibleToEmployers } from '../hydrate.js'
 
@@ -82,7 +90,14 @@ router.put('/profile', requireRole('agniveer'), async (req, res) => {
 })
 
 // Profile Photo upload, delete & authenticated view
-router.post('/photo', requireRole('agniveer'), uploadImage.single('photo'), async (req, res) => {
+router.post(
+  '/photo',
+  requireRole('agniveer'),
+  enforceUploadSizeLimit,
+  uploadImage.single('photo'),
+  enforceTotalMultipartSize,
+  rejectAadhaarInBody,
+  async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'Please select an image file (PNG, JPG, or WEBP)' })
   }
@@ -293,7 +308,14 @@ router.delete('/abilities/:id', requireRole('agniveer'), async (req, res) => {
 })
 
 // Documents (supports real multipart file upload OR JSON metadata)
-router.post('/documents', requireRole('agniveer'), upload.single('file'), async (req, res) => {
+router.post(
+  '/documents',
+  requireRole('agniveer'),
+  enforceUploadSizeLimit,
+  upload.single('file'),
+  enforceTotalMultipartSize,
+  rejectAadhaarInBody,
+  async (req, res) => {
   const b = req.body || {}
   if (!b.title || !String(b.title).trim() || !b.issuer || !String(b.issuer).trim()) {
     return res.status(400).json({ error: 'Document title and issuer are required' })
@@ -360,12 +382,14 @@ router.get('/documents/:id/file', requireAuth, async (req, res) => {
   if (!doc) return res.status(404).json({ error: 'Document not found' })
 
   let allowed = false
+  let viewerLabel = req.user.email || req.user.phone || req.user.role
   if (req.user.role === 'admin' || doc.user_id === req.user.id) {
     allowed = true
   } else if (req.user.role === 'company') {
-    const comp = await db.prepare('SELECT id FROM companies WHERE owner_user_id = ?').get(req.user.id)
+    const comp = await db.prepare('SELECT id, name FROM companies WHERE owner_user_id = ?').get(req.user.id)
     if (comp && (await canCompanyAccessDoc(comp.id, doc.user_id, doc.id))) {
       allowed = true
+      viewerLabel = comp.name
     }
   }
 
@@ -381,6 +405,18 @@ router.get('/documents/:id/file', requireAuth, async (req, res) => {
   if (!fileBuf) {
     return res.status(404).json({ error: 'Uploaded file not found in storage' })
   }
+
+  await logAuditEvent({
+    eventType: 'document_view',
+    actorUserId: req.user.id,
+    actorRole: req.user.role,
+    actorLabel: viewerLabel,
+    targetUserId: doc.user_id,
+    resourceType: 'agniveer_document',
+    resourceId: doc.id,
+    details: `Viewed document: ${doc.title}`,
+    req,
+  })
 
   res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream')
   res.setHeader('Content-Disposition', `inline; filename="${doc.file_name || 'document'}"`)

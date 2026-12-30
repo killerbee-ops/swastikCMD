@@ -1,16 +1,16 @@
 import crypto from 'node:crypto'
 import express from 'express'
-import { db, logActivity, recordConsent } from '../db.js'
+import { db, logActivity, logAuditEvent, recordConsent } from '../db.js'
 import {
   clearSessionCookie,
   generateId,
+  hashOtpCode,
   hashPassword,
-  setSessionCookie,
-  signSessionToken,
   verifyPassword,
 } from '../auth.js'
+import { issueUserSession, revokeOtherUserSessions, revokeSessionById } from '../sessions.js'
 import { buildPublicCatalog, buildWorkspaceForUser } from '../hydrate.js'
-import { consumeRateLimit, getClientIp, resetRateLimit } from '../middleware.js'
+import { consumeRateLimit, getClientIp, requireAuth, resetRateLimit } from '../middleware.js'
 
 const router = express.Router()
 
@@ -152,13 +152,22 @@ async function findUserByIdentifier(identifier, role = null) {
     .get(lower, digits, normMobile)
 }
 
+function isOtpProviderConfigured() {
+  return Boolean(process.env.SWASTIK_SMS_KEY)
+}
+
 router.get('/catalog', async (_req, res) => {
   res.json(await buildPublicCatalog())
 })
 
 router.get('/me', async (req, res) => {
   if (!req.user) {
-    return res.json({ authenticated: false, user: null, catalog: await buildPublicCatalog() })
+    return res.json({
+      authenticated: false,
+      user: null,
+      otpEnabled: isOtpProviderConfigured(),
+      catalog: await buildPublicCatalog(),
+    })
   }
   return res.json({ authenticated: true, ...(await buildWorkspaceForUser(req.user)) })
 })
@@ -196,26 +205,33 @@ router.post('/login', async (req, res) => {
   }
 
   await resetRateLimit(`login:${clientIp}:${cleanId}`)
-  const token = signSessionToken({ userId: user.id, role: user.role })
-  setSessionCookie(res, token)
+  await issueUserSession(res, user)
+  await logAuditEvent({
+    eventType: 'login',
+    actorUserId: user.id,
+    actorRole: user.role,
+    actorLabel: user.email || user.phone || user.id,
+    targetUserId: user.id,
+    resourceType: 'session',
+    details: 'Signed in with password',
+    req,
+  })
   return res.json({ authenticated: true, ...(await buildWorkspaceForUser(user)) })
 })
 
 router.post('/otp/request', async (req, res) => {
+  if (!isOtpProviderConfigured()) {
+    return res.status(503).json({
+      error: 'OTP login is unavailable until an SMS/Email provider is configured. Please sign in using your password.',
+    })
+  }
+
   const { identifier, portal } = req.body || {}
   if (!identifier || !String(identifier).trim()) {
     return res.status(400).json({ error: 'Mobile number or email is required' })
   }
   if (!isValidIdentifier(identifier)) {
     return res.status(400).json({ error: 'Enter a valid 10-digit Indian mobile number or email address' })
-  }
-
-  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL)
-  const hasGateway = Boolean(process.env.SWASTIK_SMS_KEY)
-  if (isProd && !hasGateway) {
-    return res.status(503).json({
-      error: 'SMS/Email OTP gateway is not configured on this deployment yet. Please sign in using your password.',
-    })
   }
 
   const clientIp = getClientIp(req)
@@ -233,24 +249,28 @@ router.post('/otp/request', async (req, res) => {
   }
 
   const code = String(crypto.randomInt(100000, 999999))
+  const codeHash = hashOtpCode(code)
   const expiresAt = Date.now() + 10 * 60 * 1000
 
   await db
     .prepare(
       'INSERT INTO otp_codes (id, identifier, role, code, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
     )
-    .run(generateId('otp'), cleanId, user.role, code, expiresAt, new Date().toISOString())
-
-  console.log(`[OTP] ${user.role} (${cleanId}) -> ${code}`)
+    .run(generateId('otp'), cleanId, user.role, codeHash, expiresAt, new Date().toISOString())
 
   return res.json({
     sent: true,
     expiresInMinutes: 10,
-    ...(hasGateway ? {} : { otpPreview: code }),
   })
 })
 
 router.post('/otp/verify', async (req, res) => {
+  if (!isOtpProviderConfigured()) {
+    return res.status(503).json({
+      error: 'OTP login is unavailable until an SMS/Email provider is configured.',
+    })
+  }
+
   const { identifier, otp, portal } = req.body || {}
   if (!identifier || !otp) {
     return res.status(400).json({ error: 'Identifier and OTP are required' })
@@ -289,19 +309,35 @@ router.post('/otp/verify', async (req, res) => {
     return res.status(429).json({ error: 'Too many invalid attempts. Request a new OTP.' })
   }
 
-  if (otpRow.code !== String(otp).trim()) {
+  if (otpRow.code !== hashOtpCode(otp)) {
     await db.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?').run(otpRow.id)
     return res.status(401).json({ error: 'Incorrect OTP code' })
   }
 
   await db.prepare('UPDATE otp_codes SET used = 1 WHERE id = ?').run(otpRow.id)
   await resetRateLimit(`otp-ver:${clientIp}:${cleanId}`)
-  const token = signSessionToken({ userId: user.id, role: user.role })
-  setSessionCookie(res, token)
+  await issueUserSession(res, user)
+  await logAuditEvent({
+    eventType: 'login',
+    actorUserId: user.id,
+    actorRole: user.role,
+    actorLabel: user.email || user.phone || user.id,
+    targetUserId: user.id,
+    resourceType: 'session',
+    details: 'Signed in with OTP',
+    req,
+  })
   return res.json({ authenticated: true, ...(await buildWorkspaceForUser(user)) })
 })
 
 router.post('/register/agniveer', async (req, res) => {
+  const clientIp = getClientIp(req)
+  const regQuota = await consumeRateLimit(`register-ip:${clientIp}`, 5, 15 * 60 * 1000)
+  if (!regQuota.allowed) {
+    return res.status(429).json({
+      error: `Too many registration attempts from this network. Try again in ${regQuota.retryAfterSec}s.`,
+    })
+  }
   const body = req.body || {}
   const fullName = String(body.fullName || '').trim()
   const rawPhone = String(body.phone || '').trim()
@@ -467,12 +503,18 @@ router.post('/register/agniveer', async (req, res) => {
   await logActivity(userId, fullName, 'Registered new Agniveer profile with DPDP & OpSec consent', 'profile')
 
   const user = await db.prepare('SELECT id, role, email, phone, language, created_at FROM users WHERE id = ?').get(userId)
-  const token = signSessionToken({ userId: user.id, role: user.role })
-  setSessionCookie(res, token)
+  await issueUserSession(res, user)
   return res.status(201).json({ authenticated: true, ...(await buildWorkspaceForUser(user)) })
 })
 
 router.post('/register/company', async (req, res) => {
+  const clientIp = getClientIp(req)
+  const regQuota = await consumeRateLimit(`register-ip:${clientIp}`, 5, 15 * 60 * 1000)
+  if (!regQuota.allowed) {
+    return res.status(429).json({
+      error: `Too many registration attempts from this network. Try again in ${regQuota.retryAfterSec}s.`,
+    })
+  }
   const body = req.body || {}
   const name = String(body.name || '').trim()
   const email = String(body.email || '').trim().toLowerCase()
@@ -583,12 +625,53 @@ router.post('/register/company', async (req, res) => {
   await logActivity(userId, name, 'Registered company and executed DPDP/PSARA compliance undertakings', 'profile')
 
   const user = await db.prepare('SELECT id, role, email, phone, language, created_at FROM users WHERE id = ?').get(userId)
-  const token = signSessionToken({ userId: user.id, role: user.role })
-  setSessionCookie(res, token)
+  await issueUserSession(res, user)
   return res.status(201).json({ authenticated: true, ...(await buildWorkspaceForUser(user)) })
 })
 
-router.post('/logout', (_req, res) => {
+router.post('/change-password', requireAuth, async (req, res) => {
+  const { currentPassword, newPassword } = req.body || {}
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ error: 'Current password and new password are required' })
+  }
+
+  const userRow = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)
+  if (!userRow || !verifyPassword(currentPassword, userRow.password_hash)) {
+    return res.status(401).json({ error: 'Current password is incorrect' })
+  }
+
+  const pwErr = validateStrongPassword(newPassword)
+  if (pwErr) {
+    return res.status(400).json({ error: pwErr })
+  }
+  if (String(newPassword) === String(currentPassword)) {
+    return res.status(400).json({ error: 'New password must be different from your current password' })
+  }
+
+  await db
+    .prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+    .run(hashPassword(newPassword), req.user.id)
+  await revokeOtherUserSessions(req.user.id, req.sessionId)
+  await logActivity(req.user.id, req.user.email || req.user.phone || 'User', 'Changed account password', 'profile')
+  await logAuditEvent({
+    eventType: 'password_change',
+    actorUserId: req.user.id,
+    actorRole: req.user.role,
+    actorLabel: req.user.email || req.user.phone || req.user.id,
+    targetUserId: req.user.id,
+    resourceType: 'user',
+    resourceId: req.user.id,
+    details: 'Password changed and other active sessions revoked',
+    req,
+  })
+
+  return res.json({ ok: true, ...(await buildWorkspaceForUser(req.user)) })
+})
+
+router.post('/logout', async (req, res) => {
+  if (req.sessionId) {
+    await revokeSessionById(req.sessionId)
+  }
   clearSessionCookie(res)
   res.json({ ok: true })
 })

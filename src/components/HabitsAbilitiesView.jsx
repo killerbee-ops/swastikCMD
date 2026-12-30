@@ -29,6 +29,7 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
     requests,
     companies,
     consents = [],
+    auditLog = [],
     policyVersion = '2026.1-IN',
     language = 'English',
   } = state
@@ -53,6 +54,8 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
     nomineeName: profile.nomineeName || '',
     nomineeContact: profile.nomineeContact || '',
   })
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
+  const [pwError, setPwError] = useState('')
   const [newTraining, setNewTraining] = useState('')
 
   // Quick inline add states
@@ -1474,6 +1477,96 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
               <option value="English">English</option>
               <option value="Hindi">Hindi</option>
             </select>
+          </div>
+
+          {/* Change Password */}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setPwError('')
+              if (pwForm.newPassword !== pwForm.confirmPassword) {
+                setPwError('New password and confirmation do not match')
+                return
+              }
+              try {
+                await actions.changePassword({
+                  currentPassword: pwForm.currentPassword,
+                  newPassword: pwForm.newPassword,
+                })
+                setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+              } catch (err) {
+                setPwError(err.message || 'Could not update password')
+              }
+            }}
+            className="space-y-2 border-t border-[#e2e0d8] pt-4"
+          >
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              Change password
+            </p>
+            {pwError && (
+              <p className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-800">
+                {pwError}
+              </p>
+            )}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <input
+                required
+                type="password"
+                value={pwForm.currentPassword}
+                onChange={(e) => setPwForm((p) => ({ ...p, currentPassword: e.target.value }))}
+                placeholder="Current password"
+                className={inputCls}
+              />
+              <input
+                required
+                type="password"
+                value={pwForm.newPassword}
+                onChange={(e) => setPwForm((p) => ({ ...p, newPassword: e.target.value }))}
+                placeholder="New strong password"
+                className={inputCls}
+              />
+              <input
+                required
+                type="password"
+                value={pwForm.confirmPassword}
+                onChange={(e) => setPwForm((p) => ({ ...p, confirmPassword: e.target.value }))}
+                placeholder="Confirm new password"
+                className={inputCls}
+              />
+            </div>
+            <div className="flex justify-end">
+              <button type="submit" className={btnSecondary}>
+                Update password
+              </button>
+            </div>
+          </form>
+
+          {/* Security & Access Audit Log */}
+          <div className="border-t border-[#e2e0d8] pt-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              Security audit log — logins & document views ({auditLog.length})
+            </p>
+            {auditLog.length === 0 ? (
+              <p className="mt-2 text-xs text-stone-500">No login or document view events logged yet.</p>
+            ) : (
+              <ul className="mt-2 max-h-44 divide-y divide-[#eceae2] overflow-y-auto border-y border-[#e2e0d8]">
+                {auditLog.slice(0, 15).map((ev) => (
+                  <li key={ev.id} className="flex items-start justify-between gap-3 py-2 text-[11px]">
+                    <div>
+                      <p className="font-medium text-[#161816]">
+                        {ev.details || ev.eventType}
+                      </p>
+                      <p className="text-stone-500">
+                        {ev.actorLabel || ev.actorRole} · IP {ev.ipAddress || 'local'}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono text-stone-400">
+                      {formatDate(ev.createdAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">

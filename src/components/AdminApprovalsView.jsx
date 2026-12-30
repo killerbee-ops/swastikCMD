@@ -4,10 +4,12 @@ import { StatusText, btnPrimary, btnSecondary, inputCls } from './UI'
 import { formatRelativeTime } from '../utils/helpers'
 
 export default function AdminApprovalsView({ state, actions, onBack, onLogout }) {
-  const { agniveerDocs = [], companyDocs = [], reports = [], grievances = [] } = state
+  const { agniveerDocs = [], companyDocs = [], reports = [], grievances = [], auditLog = [] } = state
   const [rejectTarget, setRejectTarget] = useState(null) // { kind: 'agniveer_doc' | 'company_doc', id, title }
   const [rejectReason, setRejectReason] = useState('')
   const [previewDoc, setPreviewDoc] = useState(null) // { title, url, isImage, fileName }
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' })
+  const [pwOpen, setPwOpen] = useState(false)
 
   const isImageFile = (name = '') => /\.(png|jpe?g|webp|gif)$/i.test(name)
 
@@ -44,6 +46,13 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
             </button>
             <button
               type="button"
+              onClick={() => setPwOpen((v) => !v)}
+              className="text-xs text-stone-600 hover:text-[#161816]"
+            >
+              Change password
+            </button>
+            <button
+              type="button"
               onClick={onLogout}
               className="inline-flex items-center gap-1 text-xs text-stone-500 hover:text-[#161816]"
             >
@@ -61,6 +70,42 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
             Confirm or reject uploaded Agniveer credentials, employer compliance filings, and flagged job posts.
           </p>
         </div>
+
+        {pwOpen && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              await actions.changePassword(pwForm)
+              setPwForm({ currentPassword: '', newPassword: '' })
+              setPwOpen(false)
+            }}
+            className="flex flex-wrap items-end gap-3 rounded-md border border-[#d6d3c9] bg-white p-4"
+          >
+            <div className="min-w-[180px] flex-1">
+              <label className="mb-1 block text-xs font-medium text-stone-700">Current password</label>
+              <input
+                required
+                type="password"
+                value={pwForm.currentPassword}
+                onChange={(e) => setPwForm((p) => ({ ...p, currentPassword: e.target.value }))}
+                className={inputCls}
+              />
+            </div>
+            <div className="min-w-[180px] flex-1">
+              <label className="mb-1 block text-xs font-medium text-stone-700">New strong password</label>
+              <input
+                required
+                type="password"
+                value={pwForm.newPassword}
+                onChange={(e) => setPwForm((p) => ({ ...p, newPassword: e.target.value }))}
+                className={inputCls}
+              />
+            </div>
+            <button type="submit" className={btnPrimary}>
+              Update password
+            </button>
+          </form>
+        )}
 
         {rejectTarget && (
           <form
@@ -432,6 +477,35 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
                       </button>
                     </div>
                   )}
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+
+        {/* 5. Security Audit Log */}
+        <section>
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-stone-500">
+            Security audit log — logins & document views ({auditLog.length})
+          </h2>
+          <div className="divide-y divide-[#eceae2] border-y border-[#e2e0d8] bg-white">
+            {auditLog.length === 0 ? (
+              <p className="px-4 py-6 text-xs text-stone-500">No audit events recorded yet.</p>
+            ) : (
+              auditLog.slice(0, 25).map((ev) => (
+                <div
+                  key={ev.id}
+                  className="flex flex-col gap-1 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="font-medium text-[#161816]">{ev.details || ev.eventType}</p>
+                    <p className="text-[11px] text-stone-500">
+                      {ev.eventType} · Actor: {ev.actorLabel || ev.actorRole} · IP {ev.ipAddress || 'local'}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] text-stone-400">
+                    {formatRelativeTime(ev.createdAt)}
+                  </span>
                 </div>
               ))
             )}

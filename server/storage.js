@@ -27,7 +27,7 @@ export async function ensurePrivateBucket() {
   if (!error && Array.isArray(buckets) && !buckets.some((b) => b.name === BUCKET_NAME)) {
     await supabase.storage.createBucket(BUCKET_NAME, {
       public: false,
-      fileSizeLimit: 10 * 1024 * 1024,
+      fileSizeLimit: 4 * 1024 * 1024,
       allowedMimeTypes: ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'],
     })
   }
@@ -82,7 +82,10 @@ export async function saveUploadedFile(file) {
       .from(BUCKET_NAME)
       .upload(storagePath, file.buffer, { contentType: mimeType, upsert: true })
     if (error) {
-      throw new Error(`Supabase Storage upload failed: ${error.message}`)
+      console.error('[Storage Upload Error]', error.message)
+      const err = new Error('Storage upload failed')
+      err.status = 500
+      throw err
     }
     return storagePath
   }

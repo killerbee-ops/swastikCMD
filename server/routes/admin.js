@@ -160,8 +160,15 @@ router.post('/company-docs/:id/verify', requireRole('admin'), async (req, res) =
 
   await recomputeCompanyVerification(doc.company_id)
 
-  const comp = await db.prepare('SELECT name FROM companies WHERE id = ?').get(doc.company_id)
-  await logActivity(null, 'Verification Desk', `${decision} ${doc.title} for ${comp?.name || 'company'}`, decision === 'Verified' ? 'approve' : 'revoke')
+  const comp = await db
+    .prepare('SELECT name, owner_user_id FROM companies WHERE id = ?')
+    .get(doc.company_id)
+  await logActivity(
+    comp?.owner_user_id || null,
+    'Verification Desk',
+    `${decision} ${doc.title} for ${comp?.name || 'company'}`,
+    decision === 'Verified' ? 'approve' : 'revoke',
+  )
   res.json(await buildWorkspaceForUser(req.user))
 })
 

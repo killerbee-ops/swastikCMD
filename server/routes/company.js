@@ -1,9 +1,17 @@
 import express from 'express'
-import { db, logActivity } from '../db.js'
-import { generateId } from '../auth.js'
-import { requireAuth, requireRole, upload, uploadImage } from '../middleware.js'
+import { db, logActivity, logAuditEvent } from '../db.js'
+import { clearSessionCookie, generateId } from '../auth.js'
+import {
+  enforceTotalMultipartSize,
+  enforceUploadSizeLimit,
+  rejectAadhaarInBody,
+  requireAuth,
+  requireRole,
+  upload,
+  uploadImage,
+} from '../middleware.js'
 import { deleteStoredFile, readStoredFile, saveUploadedFile } from '../storage.js'
-import { buildWorkspaceForUser } from '../hydrate.js'
+import { buildCompanyExport, buildWorkspaceForUser } from '../hydrate.js'
 
 const router = express.Router()
 
@@ -108,7 +116,14 @@ router.put('/profile', requireRole('company'), async (req, res) => {
 })
 
 // Company Logo upload, delete & view
-router.post('/logo', requireRole('company'), uploadImage.single('logo'), async (req, res) => {
+router.post(
+  '/logo',
+  requireRole('company'),
+  enforceUploadSizeLimit,
+  uploadImage.single('logo'),
+  enforceTotalMultipartSize,
+  rejectAadhaarInBody,
+  async (req, res) => {
   const company = await getOwnedCompany(req.user.id)
   if (!company) return res.status(404).json({ error: 'Company not found' })
   if (!req.file) return res.status(400).json({ error: 'Please select a logo image (PNG, JPG, WEBP)' })
@@ -146,7 +161,14 @@ router.get('/:companyId/logo', async (req, res) => {
 })
 
 // Company Office / Site Images upload, delete & view
-router.post('/office-images', requireRole('company'), uploadImage.array('images', 8), async (req, res) => {
+router.post(
+  '/office-images',
+  requireRole('company'),
+  enforceUploadSizeLimit,
+  uploadImage.array('images', 8),
+  enforceTotalMultipartSize,
+  rejectAadhaarInBody,
+  async (req, res) => {
   const company = await getOwnedCompany(req.user.id)
   if (!company) return res.status(404).json({ error: 'Company not found' })
 
@@ -219,7 +241,14 @@ router.get('/:companyId/office-images/:imageId', async (req, res) => {
   res.send(buf)
 })
 
-router.post('/compliance-docs', requireRole('company'), upload.single('file'), async (req, res) => {
+router.post(
+  '/compliance-docs',
+  requireRole('company'),
+  enforceUploadSizeLimit,
+  upload.single('file'),
+  enforceTotalMultipartSize,
+  rejectAadhaarInBody,
+  async (req, res) => {
   const company = await getOwnedCompany(req.user.id)
   if (!company) return res.status(404).json({ error: 'Company not found' })
 
@@ -295,6 +324,10 @@ router.get('/compliance-docs/:id/file', requireAuth, async (req, res) => {
   const doc = await db.prepare('SELECT * FROM company_compliance_docs WHERE id = ?').get(req.params.id)
   if (!doc) return res.status(404).json({ error: 'Compliance document not found' })
 
+  const docCompany = await db
+    .prepare('SELECT id, name, owner_user_id FROM companies WHERE id = ?')
+    .get(doc.company_id)
+
   let allowed = req.user.role === 'admin'
   if (!allowed && req.user.role === 'company') {
     const comp = await getOwnedCompany(req.user.id)
@@ -305,6 +338,18 @@ router.get('/compliance-docs/:id/file', requireAuth, async (req, res) => {
   if (!doc.storage_path) return res.status(404).json({ error: 'No binary file attached' })
   const fileBuf = await readStoredFile(doc.storage_path)
   if (!fileBuf) return res.status(404).json({ error: 'File not found in storage' })
+
+  await logAuditEvent({
+    eventType: 'document_view',
+    actorUserId: req.user.id,
+    actorRole: req.user.role,
+    actorLabel: req.user.role === 'admin' ? 'Verification Desk' : docCompany?.name || 'Company',
+    targetUserId: docCompany?.owner_user_id || null,
+    resourceType: 'company_compliance_doc',
+    resourceId: doc.id,
+    details: `Viewed compliance document: ${doc.title}`,
+    req,
+  })
 
   res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream')
   res.setHeader('Content-Disposition', `inline; filename="${doc.file_name || 'compliance_doc'}"`)
@@ -380,6 +425,40 @@ router.post('/shortlist/:personId', requireRole('company'), async (req, res) => 
   }
 
   res.json(await buildWorkspaceForUser(req.user))
+})
+
+router.get('/export', requireRole('company'), async (req, res) => {
+  const company = await getOwnedCompany(req.user.id)
+  if (!company) return res.status(404).json({ error: 'Company not found' })
+  const data = await buildCompanyExport(req.user)
+  res.setHeader('Content-Type', 'application/json')
+  res.setHeader('Content-Disposition', `attachment; filename="swastik_cmd_${company.id}.json"`)
+  res.send(JSON.stringify(data, null, 2))
+})
+
+router.delete('/account', requireRole('company'), async (req, res) => {
+  const company = await getOwnedCompany(req.user.id)
+  if (company) {
+    if (company.logo_storage_path) {
+      await deleteStoredFile(company.logo_storage_path)
+    }
+    const officeImgs = await db
+      .prepare('SELECT storage_path FROM company_images WHERE company_id = ?')
+      .all(company.id)
+    for (const img of officeImgs) {
+      if (img.storage_path) await deleteStoredFile(img.storage_path)
+    }
+    const compDocs = await db
+      .prepare('SELECT storage_path FROM company_compliance_docs WHERE company_id = ?')
+      .all(company.id)
+    for (const d of compDocs) {
+      if (d.storage_path) await deleteStoredFile(d.storage_path)
+    }
+    await db.prepare('DELETE FROM companies WHERE id = ?').run(company.id)
+  }
+  await db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id)
+  clearSessionCookie(res)
+  res.json({ ok: true })
 })
 
 export default router

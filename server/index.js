@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import express from 'express'
 import { DB_MODE, ensureDbReady } from './db.js'
 import { STORAGE_MODE } from './storage.js'
-import { attachUser, enforceSameOrigin, securityHeaders } from './middleware.js'
+import { attachUser, enforceSameOrigin, rejectAadhaarInBody, securityHeaders } from './middleware.js'
 import authRoutes from './routes/auth.js'
 import agniveerRoutes from './routes/agniveer.js'
 import companyRoutes from './routes/company.js'
@@ -21,6 +21,7 @@ const PORT = Number(process.env.PORT) || 3001
 app.disable('x-powered-by')
 app.use(securityHeaders)
 app.use(express.json({ limit: '2mb' }))
+app.use('/api', rejectAadhaarInBody)
 app.use('/api', enforceSameOrigin)
 
 app.use(async (_req, _res, next) => {
@@ -40,10 +41,34 @@ app.use('/api/company', companyRoutes)
 app.use('/api', workflowRoutes)
 app.use('/api/admin', adminRoutes)
 
-// Error handler (including multer upload errors)
+// Error handler (sanitized server errors + clear 4 MB upload limit errors)
 app.use((err, _req, res, _next) => {
-  console.error('[API Error]', err?.message || err)
-  res.status(err?.status || 400).json({ error: err?.message || 'Request failed' })
+  if (
+    err?.code === 'LIMIT_FILE_SIZE' ||
+    err?.code === 'LIMIT_FIELD_VALUE' ||
+    err?.code === 'LIMIT_PART_COUNT'
+  ) {
+    return res.status(413).json({
+      error: 'Upload exceeds the 4 MB total size limit (including form data). Please upload smaller or fewer files.',
+    })
+  }
+  if (err?.code === 'LIMIT_UNEXPECTED_FILE') {
+    return res.status(400).json({ error: 'Unexpected file upload field.' })
+  }
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request payload is too large.' })
+  }
+  if (err instanceof SyntaxError && err?.status === 400 && 'body' in err) {
+    return res.status(400).json({ error: 'Invalid JSON request body.' })
+  }
+  const status = Number(err?.status || err?.statusCode || 0)
+  if (status >= 400 && status < 500) {
+    return res.status(status).json({ error: err?.message || 'Request failed' })
+  }
+  console.error('[API Error]', err)
+  return res.status(status >= 500 ? status : 500).json({
+    error: 'An internal server error occurred. Please try again later.',
+  })
 })
 
 if (!process.env.VERCEL && process.env.SWASTIK_NO_LISTEN !== '1') {

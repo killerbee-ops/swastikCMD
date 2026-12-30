@@ -1,8 +1,12 @@
 import express from 'express'
 import { db, logActivity } from '../db.js'
-import { computeExpiryDate, generateId } from '../auth.js'
-import { requireAuth, requireRole } from '../middleware.js'
-import { buildWorkspaceForUser, isCandidateVisibleToEmployers } from '../hydrate.js'
+import { computeExpiryDate, generateId, isValidDuration } from '../auth.js'
+import { consumeRateLimit, getClientIp, requireAuth, requireRole } from '../middleware.js'
+import {
+  buildWorkspaceForUser,
+  fetchAuditLogForUser,
+  isCandidateVisibleToEmployers,
+} from '../hydrate.js'
 
 const router = express.Router()
 
@@ -23,6 +27,12 @@ router.post('/requests', requireRole('company'), async (req, res) => {
   const { personId, documentIds, checklistKeys, purpose, duration } = req.body || {}
   if (!personId) {
     return res.status(400).json({ error: 'Candidate is required' })
+  }
+  const chosenDuration = duration === undefined || duration === null || duration === '' ? '90 days' : duration
+  if (!isValidDuration(chosenDuration)) {
+    return res.status(400).json({
+      error: 'Invalid sharing duration. Allowed values: 7 days, 30 days, 90 days, 1 year, Until revoked',
+    })
   }
 
   const cand = await db.prepare('SELECT full_name FROM agniveer_profiles WHERE user_id = ?').get(personId)
@@ -70,7 +80,7 @@ router.post('/requests', requireRole('company'), async (req, res) => {
       personId,
       JSON.stringify(resolvedIds),
       String(purpose || '').trim() || 'Document verification for hiring shortlist.',
-      duration || '90 days',
+      chosenDuration,
       new Date().toISOString(),
     )
 
@@ -94,7 +104,15 @@ router.post('/requests/:id/approve', requireRole('agniveer'), async (req, res) =
   const originalDocs = JSON.parse(existing.document_ids_json || '[]')
   const docsToGrant =
     Array.isArray(selectedDocIds) && selectedDocIds.length ? selectedDocIds : originalDocs
-  const chosenDuration = duration || existing.requested_duration || '90 days'
+  const chosenDuration =
+    duration === undefined || duration === null || duration === ''
+      ? existing.requested_duration || '90 days'
+      : duration
+  if (!isValidDuration(chosenDuration)) {
+    return res.status(400).json({
+      error: 'Invalid sharing duration. Allowed values: 7 days, 30 days, 90 days, 1 year, Until revoked',
+    })
+  }
 
   await db
     .prepare(`
@@ -211,7 +229,12 @@ router.post('/share', requireRole('agniveer'), async (req, res) => {
   const comp = await db.prepare('SELECT name FROM companies WHERE id = ?').get(companyId)
   if (!comp) return res.status(404).json({ error: 'Company not found' })
 
-  const dur = duration || '90 days'
+  const dur = duration === undefined || duration === null || duration === '' ? '90 days' : duration
+  if (!isValidDuration(dur)) {
+    return res.status(400).json({
+      error: 'Invalid sharing duration. Allowed values: 7 days, 30 days, 90 days, 1 year, Until revoked',
+    })
+  }
   const now = new Date().toISOString()
 
   await db
@@ -275,27 +298,80 @@ router.post('/jobs/:id/apply', requireRole('agniveer'), async (req, res) => {
 })
 
 // Update application stage / dual-side joining confirmation
+const ALLOWED_APP_STATUSES = new Set(['Applied', 'Interview', 'Offer accepted', 'Joined', 'Closed'])
+const ALLOWED_COMPANY_TRANSITIONS = {
+  Applied: new Set(['Interview', 'Closed']),
+  Interview: new Set(['Offer accepted', 'Closed']),
+  'Offer accepted': new Set(['Closed']),
+}
+
 router.patch('/applications/:id/stage', requireAuth, async (req, res) => {
   const app = await db.prepare('SELECT * FROM applications WHERE id = ?').get(req.params.id)
   if (!app) return res.status(404).json({ error: 'Application not found' })
 
+  if (app.status === 'Joined' || app.status === 'Closed') {
+    return res.status(400).json({ error: `Application is already ${app.status} and cannot be changed` })
+  }
+
   const { status, confirmSide } = req.body || {}
-  let candidateConfirmed = app.candidate_confirmed_join
-  let employerConfirmed = app.employer_confirmed_join
-  let nextStatus = status || app.status
+  if (status !== undefined && !ALLOWED_APP_STATUSES.has(status)) {
+    return res.status(400).json({ error: 'Invalid application status' })
+  }
+  if (status === 'Joined') {
+    return res.status(400).json({
+      error: 'Joined status requires both candidate and employer confirmation after Offer accepted',
+    })
+  }
+
+  let candidateConfirmed = Number(app.candidate_confirmed_join) ? 1 : 0
+  let employerConfirmed = Number(app.employer_confirmed_join) ? 1 : 0
+  let nextStatus = app.status
 
   if (req.user.role === 'agniveer') {
     if (app.person_id !== req.user.id) return res.status(403).json({ error: 'Forbidden' })
-    if (confirmSide === 'candidate') candidateConfirmed = 1
+    if (confirmSide !== 'candidate') {
+      return res.status(403).json({
+        error: 'Candidates can only confirm joining once an offer is accepted',
+      })
+    }
+    if (status !== undefined && status !== 'Offer accepted') {
+      return res.status(403).json({ error: 'Candidates cannot set this application status' })
+    }
+    if (app.status !== 'Offer accepted') {
+      return res.status(400).json({ error: 'Joining can only be confirmed after Offer accepted' })
+    }
+    candidateConfirmed = 1
   } else if (req.user.role === 'company') {
     const comp = await getOwnedCompany(req.user.id)
     if (!comp || app.company_id !== comp.id) return res.status(403).json({ error: 'Forbidden' })
-    if (confirmSide === 'employer') employerConfirmed = 1
+    if (confirmSide && confirmSide !== 'employer') {
+      return res.status(403).json({ error: 'Employers cannot confirm on behalf of the candidate' })
+    }
+    if (confirmSide === 'employer') {
+      if (app.status !== 'Offer accepted') {
+        return res.status(400).json({ error: 'Joining can only be confirmed after Offer accepted' })
+      }
+      if (status !== undefined && status !== 'Offer accepted') {
+        return res.status(400).json({ error: 'Invalid status alongside employer join confirmation' })
+      }
+      employerConfirmed = 1
+    } else {
+      if (!status) {
+        return res.status(400).json({ error: 'Target status or confirmation side is required' })
+      }
+      const allowedNext = ALLOWED_COMPANY_TRANSITIONS[app.status]
+      if (!allowedNext || !allowedNext.has(status)) {
+        return res.status(400).json({
+          error: `Transition from ${app.status} to ${status} is not allowed`,
+        })
+      }
+      nextStatus = status
+    }
   } else {
     return res.status(403).json({ error: 'Forbidden' })
   }
 
-  if (candidateConfirmed && employerConfirmed) {
+  if (nextStatus === 'Offer accepted' && candidateConfirmed && employerConfirmed) {
     nextStatus = 'Joined'
   }
 
@@ -343,6 +419,14 @@ router.post('/jobs/:id/report', requireRole('agniveer'), async (req, res) => {
 
 // DPDP Act 2023 & IT Rules 2021 Grievance Submission
 router.post('/grievances', async (req, res) => {
+  const clientIp = getClientIp(req)
+  const quota = await consumeRateLimit(`grievance-ip:${clientIp}`, 5, 15 * 60 * 1000)
+  if (!quota.allowed) {
+    return res.status(429).json({
+      error: `Too many grievance submissions. Try again in ${quota.retryAfterSec}s.`,
+    })
+  }
+
   const { name, contact, category, description } = req.body || {}
   if (!name || !String(name).trim() || !contact || !String(contact).trim() || !description || !String(description).trim()) {
     return res.status(400).json({ error: 'Name, contact details, and grievance description are required' })
@@ -369,6 +453,10 @@ router.post('/grievances', async (req, res) => {
     grievanceId: id,
     ...(req.user ? await buildWorkspaceForUser(req.user) : {}),
   })
+})
+
+router.get('/audit-log', requireAuth, async (req, res) => {
+  res.json({ auditLog: await fetchAuditLogForUser(req.user) })
 })
 
 export default router

@@ -35,6 +35,7 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
     applications = [],
     candidates = [],
     requests = [],
+    auditLog = [],
   } = state
 
   const activeCompany =
@@ -59,6 +60,8 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
   // Company profile editor & new rich job post form
   const [editCompanyOpen, setEditCompanyOpen] = useState(false)
   const [companyForm, setCompanyForm] = useState(activeCompany)
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
+  const [pwError, setPwError] = useState('')
   const [officeCaption, setOfficeCaption] = useState('')
   const [previewOfficeImage, setPreviewOfficeImage] = useState(null)
   const [addingRole, setAddingRole] = useState(false)
@@ -1119,6 +1122,122 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                 ))
               )}
             </ul>
+          </section>
+
+          {/* Company Security, Password, Data Export & Account Deletion */}
+          <section className="grid grid-cols-1 gap-6 border border-slate-200 bg-white p-5 lg:grid-cols-2">
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Account password & DPDP data rights
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Update your account password (revokes other active sessions), export your company registry data, or permanently delete your company account.
+                </p>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  setPwError('')
+                  if (pwForm.newPassword !== pwForm.confirmPassword) {
+                    setPwError('New password and confirmation do not match')
+                    return
+                  }
+                  try {
+                    await actions.changePassword({
+                      currentPassword: pwForm.currentPassword,
+                      newPassword: pwForm.newPassword,
+                    })
+                    setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+                  } catch (err) {
+                    setPwError(err.message || 'Could not update password')
+                  }
+                }}
+                className="space-y-2.5 border-t border-slate-100 pt-3"
+              >
+                {pwError && (
+                  <p className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-800">
+                    {pwError}
+                  </p>
+                )}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <input
+                    required
+                    type="password"
+                    value={pwForm.currentPassword}
+                    onChange={(e) => setPwForm((p) => ({ ...p, currentPassword: e.target.value }))}
+                    placeholder="Current password"
+                    className={cInput}
+                  />
+                  <input
+                    required
+                    type="password"
+                    value={pwForm.newPassword}
+                    onChange={(e) => setPwForm((p) => ({ ...p, newPassword: e.target.value }))}
+                    placeholder="New strong password"
+                    className={cInput}
+                  />
+                  <input
+                    required
+                    type="password"
+                    value={pwForm.confirmPassword}
+                    onChange={(e) => setPwForm((p) => ({ ...p, confirmPassword: e.target.value }))}
+                    placeholder="Confirm password"
+                    className={cInput}
+                  />
+                </div>
+                <button type="submit" className={cBtnSecondary}>
+                  Update password
+                </button>
+              </form>
+
+              <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                <a href="/api/company/export" target="_blank" rel="noreferrer" className={cBtnSecondary}>
+                  Export company data (JSON)
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (
+                      window.confirm(
+                        'Are you sure you want to permanently delete this company account, job posts, and uploaded compliance documents?',
+                      )
+                    ) {
+                      await actions.deleteCompanyAccount()
+                    }
+                  }}
+                  className="rounded-md border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-700 transition hover:bg-red-50"
+                >
+                  Delete company account
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-slate-100 pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Security audit log — logins & document views ({auditLog.length})
+              </h2>
+              {auditLog.length === 0 ? (
+                <p className="text-xs text-slate-500">No login or document view events recorded yet.</p>
+              ) : (
+                <ul className="max-h-56 divide-y divide-slate-100 overflow-y-auto border-y border-slate-200">
+                  {auditLog.slice(0, 15).map((ev) => (
+                    <li key={ev.id} className="flex items-start justify-between gap-3 py-2 text-[11px]">
+                      <div>
+                        <p className="font-medium text-slate-900">{ev.details || ev.eventType}</p>
+                        <p className="text-slate-500">
+                          {ev.actorLabel || ev.actorRole} · IP {ev.ipAddress || 'local'}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-mono text-slate-400">
+                        {formatRelativeTime(ev.createdAt)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </section>
         </div>
       )}

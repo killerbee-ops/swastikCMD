@@ -177,6 +177,32 @@ export async function hasActiveEmployerApproval(companyId, personId) {
   return reqs.some((r) => isRequestActive(r) && parseJson(r.document_ids_json, []).length > 0)
 }
 
+export async function fetchAuditLogForUser(user) {
+  if (!user) return []
+  const rows =
+    user.role === 'admin'
+      ? await db.prepare('SELECT * FROM audit_log ORDER BY created_at DESC LIMIT 100').all()
+      : await db
+          .prepare(
+            'SELECT * FROM audit_log WHERE actor_user_id = ? OR target_user_id = ? ORDER BY created_at DESC LIMIT 50',
+          )
+          .all(user.id, user.id)
+
+  return rows.map((r) => ({
+    id: r.id,
+    eventType: r.event_type,
+    actorUserId: r.actor_user_id,
+    actorRole: r.actor_role,
+    actorLabel: r.actor_label,
+    targetUserId: r.target_user_id,
+    resourceType: r.resource_type,
+    resourceId: r.resource_id,
+    details: r.details,
+    ipAddress: r.ip_address,
+    createdAt: r.created_at,
+  }))
+}
+
 export async function buildPublicCatalog() {
   const companyRows = await db.prepare('SELECT * FROM companies ORDER BY created_at DESC').all()
   const companies = await Promise.all(companyRows.map(formatCompanyPublic))
@@ -188,6 +214,7 @@ export async function buildPublicCatalog() {
   return {
     companies,
     agniveerCount: Number(agnRow?.count || 0),
+    otpEnabled: Boolean(process.env.SWASTIK_SMS_KEY),
   }
 }
 
@@ -196,7 +223,7 @@ export async function buildWorkspaceForUser(user) {
 
   if (user.role === 'agniveer') {
     const publicCompanies = await Promise.all(companyRows.map(formatCompanyPublic))
-    const [p, rawDocs, rawHabits, rawAbilities, rawRequests, rawApps, activityLog, consents, grievances] =
+    const [p, rawDocs, rawHabits, rawAbilities, rawRequests, rawApps, activityLog, consents, grievances, auditLog] =
       await Promise.all([
         db.prepare('SELECT * FROM agniveer_profiles WHERE user_id = ?').get(user.id),
         db.prepare('SELECT * FROM documents WHERE user_id = ? ORDER BY created_at DESC').all(user.id),
@@ -204,7 +231,7 @@ export async function buildWorkspaceForUser(user) {
         db.prepare('SELECT * FROM abilities WHERE user_id = ? ORDER BY created_at DESC').all(user.id),
         db.prepare('SELECT * FROM consent_requests WHERE person_id = ? ORDER BY created_at DESC').all(user.id),
         db.prepare('SELECT * FROM applications WHERE person_id = ? ORDER BY applied_at DESC').all(user.id),
-        db.prepare('SELECT * FROM activity_log WHERE user_id = ? OR user_id IS NULL ORDER BY timestamp DESC LIMIT 50').all(user.id),
+        db.prepare('SELECT * FROM activity_log WHERE user_id = ? ORDER BY timestamp DESC LIMIT 50').all(user.id),
         db
           .prepare(
             'SELECT id, consent_type AS "consentType", consent_label AS "consentLabel", policy_version AS "policyVersion", status, accepted_at AS "acceptedAt", withdrawn_at AS "withdrawnAt" FROM consent_ledger WHERE user_id = ? ORDER BY accepted_at DESC',
@@ -215,6 +242,7 @@ export async function buildWorkspaceForUser(user) {
             'SELECT id, category, description, status, resolution_note AS "resolutionNote", created_at AS "createdAt", resolved_at AS "resolvedAt" FROM grievances WHERE user_id = ? ORDER BY created_at DESC',
           )
           .all(user.id),
+        fetchAuditLogForUser(user),
       ])
 
     const docs = rawDocs.map((d) => ({
@@ -258,6 +286,7 @@ export async function buildWorkspaceForUser(user) {
       user: { id: user.id, role: user.role, email: user.email, phone: user.phone },
       language: user.language,
       policyVersion: POLICY_VERSION,
+      otpEnabled: Boolean(process.env.SWASTIK_SMS_KEY),
       profile: p
         ? {
             id: p.user_id,
@@ -298,6 +327,7 @@ export async function buildWorkspaceForUser(user) {
       requests: rawRequests.map((r) => formatRequestRow(r)),
       applications: rawApps.map(formatAppRow),
       activityLog,
+      auditLog,
       consents,
       grievances,
     }
@@ -314,7 +344,7 @@ export async function buildWorkspaceForUser(user) {
     const companyId = ownedCompany?.id || ''
     const isVerifiedCompany = Boolean(ownedCompany && ownedCompany.trustTier !== 'Pending review')
 
-    const [rawReqs, rawProfiles, shortlistRows, rawApps, consents, grievances] = await Promise.all([
+    const [rawReqs, rawProfiles, shortlistRows, rawApps, consents, grievances, auditLog] = await Promise.all([
       db.prepare('SELECT * FROM consent_requests WHERE company_id = ? ORDER BY created_at DESC').all(companyId),
       isVerifiedCompany
         ? db
@@ -347,6 +377,7 @@ export async function buildWorkspaceForUser(user) {
           'SELECT id, category, description, status, resolution_note AS "resolutionNote", created_at AS "createdAt", resolved_at AS "resolvedAt" FROM grievances WHERE user_id = ? ORDER BY created_at DESC',
         )
         .all(user.id),
+      fetchAuditLogForUser(user),
     ])
 
     const companyRequests = rawReqs.map((r) => formatRequestRow(r, { maskPreApprovalDocs: true }))
@@ -432,6 +463,7 @@ export async function buildWorkspaceForUser(user) {
     return {
       user: { id: user.id, role: user.role, email: user.email, phone: user.phone },
       policyVersion: POLICY_VERSION,
+      otpEnabled: Boolean(process.env.SWASTIK_SMS_KEY),
       activeCompanyId: companyId,
       company: ownedCompany,
       companies: scopedCompanies,
@@ -441,14 +473,55 @@ export async function buildWorkspaceForUser(user) {
       applications: rawApps.map(formatAppRow),
       consents,
       grievances,
+      auditLog,
     }
   }
 
-  const adminCompanies = await Promise.all(companyRows.map(formatCompanyPrivate))
+  const [adminCompanies, queue, auditLog] = await Promise.all([
+    Promise.all(companyRows.map(formatCompanyPrivate)),
+    buildAdminQueue(),
+    fetchAuditLogForUser(user),
+  ])
   return {
     user: { id: user.id, role: user.role, email: user.email, phone: user.phone },
+    otpEnabled: Boolean(process.env.SWASTIK_SMS_KEY),
     companies: adminCompanies,
-    ...(await buildAdminQueue()),
+    auditLog,
+    ...queue,
+  }
+}
+
+export async function buildCompanyExport(user) {
+  const companyRow = await db.prepare('SELECT * FROM companies WHERE owner_user_id = ?').get(user.id)
+  const ownedCompany = companyRow ? await formatCompanyPrivate(companyRow) : null
+  const companyId = ownedCompany?.id || ''
+
+  const [rawReqs, rawApps, consents, grievances, auditLog] = await Promise.all([
+    db.prepare('SELECT * FROM consent_requests WHERE company_id = ? ORDER BY created_at DESC').all(companyId),
+    db.prepare('SELECT * FROM applications WHERE company_id = ? ORDER BY applied_at DESC').all(companyId),
+    db
+      .prepare(
+        'SELECT id, consent_type AS "consentType", consent_label AS "consentLabel", policy_version AS "policyVersion", status, accepted_at AS "acceptedAt", withdrawn_at AS "withdrawnAt" FROM consent_ledger WHERE user_id = ? ORDER BY accepted_at DESC',
+      )
+      .all(user.id),
+    db
+      .prepare(
+        'SELECT id, category, description, status, resolution_note AS "resolutionNote", created_at AS "createdAt", resolved_at AS "resolvedAt" FROM grievances WHERE user_id = ? ORDER BY created_at DESC',
+      )
+      .all(user.id),
+    fetchAuditLogForUser(user),
+  ])
+
+  return {
+    exportedAt: new Date().toISOString(),
+    policyVersion: POLICY_VERSION,
+    user: { id: user.id, role: user.role, email: user.email, phone: user.phone, createdAt: user.created_at },
+    company: ownedCompany,
+    requests: rawReqs.map((r) => formatRequestRow(r, { maskPreApprovalDocs: true })),
+    applications: rawApps.map(formatAppRow),
+    consents,
+    grievances,
+    auditLog,
   }
 }
 
