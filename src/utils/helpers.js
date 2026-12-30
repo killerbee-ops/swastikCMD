@@ -298,3 +298,48 @@ export const STATUS_DOT = {
   Closed: 'bg-stone-400',
   Cancelled: 'bg-stone-400',
 }
+
+export async function compressImageForUpload(file, { maxDim = 1280, quality = 0.84, maxBytes = 800 * 1024 } = {}) {
+  if (!(file instanceof File)) return file
+  const mime = (file.type || '').toLowerCase()
+  const isPdf = mime === 'application/pdf' || /\.pdf$/i.test(file.name || '')
+  if (isPdf) return file
+
+  const supportedDirectly = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(mime)
+  if (supportedDirectly && file.size > 0 && file.size <= maxBytes) {
+    return file
+  }
+
+  try {
+    const imgUrl = URL.createObjectURL(file)
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = reject
+      el.src = imgUrl
+    })
+    URL.revokeObjectURL(imgUrl)
+
+    let { width, height } = img
+    if (!width || !height) return file
+    if (width > maxDim || height > maxDim) {
+      const ratio = Math.min(maxDim / width, maxDim / height)
+      width = Math.max(1, Math.round(width * ratio))
+      height = Math.max(1, Math.round(height * ratio))
+    }
+
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.drawImage(img, 0, 0, width, height)
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+    if (!blob) return file
+    const baseName = (file.name || 'image').replace(/\.[^.]+$/, '')
+    return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' })
+  } catch {
+    return file
+  }
+}

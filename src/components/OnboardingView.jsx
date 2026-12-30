@@ -465,11 +465,12 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                     {agn.photoFile ? 'Change' : 'Upload'}
                     <input
                       type="file"
-                      accept="image/png,image/jpeg,image/webp"
+                      accept="image/*"
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0] || null
                         if (file) setAgn((a) => ({ ...a, photoFile: file }))
+                        e.target.value = ''
                       }}
                     />
                   </label>
@@ -1044,11 +1045,12 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                     {comp.logoFile ? 'Change' : 'Upload'}
                     <input
                       type="file"
-                      accept="image/png,image/jpeg,image/webp"
+                      accept="image/*"
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0] || null
                         if (file) setComp((c) => ({ ...c, logoFile: file }))
+                        e.target.value = ''
                       }}
                     />
                   </label>
@@ -1067,7 +1069,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                     <input
                       type="file"
                       multiple
-                      accept="image/png,image/jpeg,image/webp"
+                      accept="image/*"
                       className="hidden"
                       onChange={(e) => {
                         const picked = Array.from(e.target.files || [])
@@ -1077,6 +1079,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                             officePhotoFiles: [...(c.officePhotoFiles || []), ...picked].slice(0, 6),
                           }))
                         }
+                        e.target.value = ''
                       }}
                     />
                   </label>

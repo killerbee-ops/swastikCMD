@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { generateId } from '../utils/helpers'
+import { compressImageForUpload, generateId } from '../utils/helpers'
 
 async function apiFetch(url, options = {}) {
   const isFormData = options.body instanceof FormData
@@ -15,6 +15,9 @@ async function apiFetch(url, options = {}) {
   const contentType = res.headers.get('content-type') || ''
   const data = contentType.includes('application/json') ? await res.json() : null
   if (!res.ok) {
+    if (res.status === 413) {
+      throw new Error('File is too large for upload (max 4 MB). Please pick a smaller image or PDF.')
+    }
     throw new Error(data?.error || `Request failed (${res.status})`)
   }
   return data
@@ -149,8 +152,9 @@ export function useAppState() {
         body: JSON.stringify(payload),
       })
       if (photoFile instanceof File) {
+        const prepared = await compressImageForUpload(photoFile)
         const fd = new FormData()
-        fd.append('photo', photoFile)
+        fd.append('photo', prepared)
         data = await apiFetch('/api/agniveer/photo', { method: 'POST', body: fd })
       }
       applyServerPayload(data)
@@ -168,15 +172,18 @@ export function useAppState() {
         body: JSON.stringify(payload),
       })
       if (logoFile instanceof File) {
+        const preparedLogo = await compressImageForUpload(logoFile)
         const fd = new FormData()
-        fd.append('logo', logoFile)
+        fd.append('logo', preparedLogo)
         data = await apiFetch('/api/company/logo', { method: 'POST', body: fd })
       }
       if (Array.isArray(officePhotoFiles) && officePhotoFiles.length > 0) {
         const fd = new FormData()
-        officePhotoFiles.slice(0, 8).forEach((f) => {
-          if (f instanceof File) fd.append('images', f)
-        })
+        for (const f of officePhotoFiles.slice(0, 8)) {
+          if (f instanceof File) {
+            fd.append('images', await compressImageForUpload(f))
+          }
+        }
         data = await apiFetch('/api/company/office-images', { method: 'POST', body: fd })
       }
       applyServerPayload(data)
@@ -207,7 +214,7 @@ export function useAppState() {
   )
 
   const addDocument = useCallback(
-    (doc) => {
+    async (doc) => {
       const formData = new FormData()
       formData.append('title', doc.title || '')
       formData.append('type', doc.type || 'Certificate')
@@ -221,7 +228,10 @@ export function useAppState() {
       if (doc.fileName) formData.append('fileName', doc.fileName)
       formData.append('opsecConfirmed', String(Boolean(doc.opsecConfirmed)))
       formData.append('maskedConfirmed', String(Boolean(doc.maskedConfirmed)))
-      if (doc.file instanceof File) formData.append('file', doc.file)
+      if (doc.file instanceof File) {
+        const prepared = await compressImageForUpload(doc.file, { maxDim: 1800, maxBytes: 2 * 1024 * 1024 })
+        formData.append('file', prepared)
+      }
 
       return runAction(
         () =>
@@ -450,11 +460,12 @@ export function useAppState() {
   )
 
   const uploadCompanyDoc = useCallback(
-    (_companyId, docKey, file = null) => {
+    async (_companyId, docKey, file = null) => {
       const formData = new FormData()
       formData.append('docKey', docKey)
       if (file instanceof File) {
-        formData.append('file', file)
+        const prepared = await compressImageForUpload(file, { maxDim: 1800, maxBytes: 2 * 1024 * 1024 })
+        formData.append('file', prepared)
       }
       return runAction(
         () =>
@@ -548,9 +559,10 @@ export function useAppState() {
   )
 
   const uploadAgniveerPhoto = useCallback(
-    (file) => {
+    async (file) => {
+      const prepared = await compressImageForUpload(file)
       const fd = new FormData()
-      fd.append('photo', file)
+      fd.append('photo', prepared)
       return runAction(
         () => apiFetch('/api/agniveer/photo', { method: 'POST', body: fd }),
         'Profile photo updated',
@@ -570,9 +582,10 @@ export function useAppState() {
   )
 
   const uploadCompanyLogo = useCallback(
-    (file) => {
+    async (file) => {
+      const prepared = await compressImageForUpload(file)
       const fd = new FormData()
-      fd.append('logo', file)
+      fd.append('logo', prepared)
       return runAction(
         () => apiFetch('/api/company/logo', { method: 'POST', body: fd }),
         'Company logo updated',
@@ -592,14 +605,14 @@ export function useAppState() {
   )
 
   const uploadCompanyOfficeImages = useCallback(
-    (files, caption = '') => {
+    async (files, caption = '') => {
       const fd = new FormData()
       if (caption) fd.append('caption', caption)
-      Array.from(files || [])
-        .slice(0, 8)
-        .forEach((f) => {
-          if (f instanceof File) fd.append('images', f)
-        })
+      for (const f of Array.from(files || []).slice(0, 8)) {
+        if (f instanceof File) {
+          fd.append('images', await compressImageForUpload(f, { maxDim: 1400, maxBytes: 700 * 1024 }))
+        }
+      }
       return runAction(
         () => apiFetch('/api/company/office-images', { method: 'POST', body: fd }),
         'Office / site images uploaded',

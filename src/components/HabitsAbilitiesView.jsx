@@ -45,6 +45,7 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
   // Modals
   const [editProfileOpen, setEditProfileOpen] = useState(false)
   const [profileForm, setProfileForm] = useState(profile)
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [prefsOpen, setPrefsOpen] = useState(false)
   const [prefsForm, setPrefsForm] = useState(profile.jobPreferences || {})
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -199,19 +200,26 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
               <div className="flex items-center gap-2 text-[11px]">
                 <label className="inline-flex cursor-pointer items-center gap-1 font-medium text-[#2d3a2e] hover:underline underline-offset-2">
                   <Upload className="h-3 w-3" />
-                  {profile.photoUrl ? 'Change' : 'Add photo'}
+                  {uploadingPhoto ? 'Uploading...' : profile.photoUrl ? 'Change' : 'Add photo'}
                   <input
                     type="file"
-                    accept="image/png,image/jpeg,image/webp"
+                    disabled={uploadingPhoto}
+                    accept="image/*"
                     className="hidden"
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const file = e.target.files?.[0]
-                      if (file) actions.uploadAgniveerPhoto(file)
                       e.target.value = ''
+                      if (!file) return
+                      setUploadingPhoto(true)
+                      try {
+                        await actions.uploadAgniveerPhoto(file)
+                      } finally {
+                        setUploadingPhoto(false)
+                      }
                     }}
                   />
                 </label>
-                {profile.photoUrl && (
+                {profile.photoUrl && !uploadingPhoto && (
                   <button
                     type="button"
                     onClick={() => actions.deleteAgniveerPhoto()}
@@ -947,6 +955,57 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
         size="lg"
       >
         <form onSubmit={saveProfile} className="space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#e2e0d8] bg-[#faf9f6] px-3.5 py-2.5 text-xs">
+            <div className="flex items-center gap-3">
+              {profile.photoUrl ? (
+                <img
+                  src={profile.photoUrl}
+                  alt={profile.fullName}
+                  className="h-10 w-10 rounded-[4px] border border-[#d8d5cc] object-cover"
+                />
+              ) : (
+                <div className="flex h-10 w-10 items-center justify-center rounded-[4px] bg-[#2d3a2e] text-xs font-semibold text-white">
+                  {initials(profile.fullName)}
+                </div>
+              )}
+              <div>
+                <p className="font-medium text-[#161816]">Profile photograph</p>
+                <p className="text-[11px] text-stone-500">Shown to verified employers on your dossier</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {profile.photoUrl && !uploadingPhoto && (
+                <button
+                  type="button"
+                  onClick={() => actions.deleteAgniveerPhoto()}
+                  className="text-xs text-stone-500 hover:text-red-700"
+                >
+                  Remove
+                </button>
+              )}
+              <label className={`cursor-pointer ${btnSecondary}`}>
+                {uploadingPhoto ? 'Uploading...' : profile.photoUrl ? 'Change photo' : 'Upload photo'}
+                <input
+                  type="file"
+                  disabled={uploadingPhoto}
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!file) return
+                    setUploadingPhoto(true)
+                    try {
+                      await actions.uploadAgniveerPhoto(file)
+                    } finally {
+                      setUploadingPhoto(false)
+                    }
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-stone-700">Full name</label>

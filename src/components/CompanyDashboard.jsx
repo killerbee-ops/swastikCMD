@@ -604,7 +604,7 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                       {activeCompany.logoUrl ? 'Change logo' : 'Add logo'}
                       <input
                         type="file"
-                        accept="image/png,image/jpeg,image/webp"
+                        accept="image/*"
                         className="hidden"
                         onChange={(e) => {
                           const file = e.target.files?.[0]
@@ -708,7 +708,7 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                   <input
                     type="file"
                     multiple
-                    accept="image/png,image/jpeg,image/webp"
+                    accept="image/*"
                     className="hidden"
                     onChange={(e) => {
                       const files = e.target.files
