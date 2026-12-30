@@ -143,10 +143,16 @@ export function useAppState() {
 
   const registerAgniveer = useCallback(
     async (form) => {
-      const data = await apiFetch('/api/auth/register/agniveer', {
+      const { photoFile, ...payload } = form || {}
+      let data = await apiFetch('/api/auth/register/agniveer', {
         method: 'POST',
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       })
+      if (photoFile instanceof File) {
+        const fd = new FormData()
+        fd.append('photo', photoFile)
+        data = await apiFetch('/api/agniveer/photo', { method: 'POST', body: fd })
+      }
       applyServerPayload(data)
       notify('Account created')
       return data
@@ -156,10 +162,23 @@ export function useAppState() {
 
   const registerCompany = useCallback(
     async (form) => {
-      const data = await apiFetch('/api/auth/register/company', {
+      const { logoFile, officePhotoFiles, ...payload } = form || {}
+      let data = await apiFetch('/api/auth/register/company', {
         method: 'POST',
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       })
+      if (logoFile instanceof File) {
+        const fd = new FormData()
+        fd.append('logo', logoFile)
+        data = await apiFetch('/api/company/logo', { method: 'POST', body: fd })
+      }
+      if (Array.isArray(officePhotoFiles) && officePhotoFiles.length > 0) {
+        const fd = new FormData()
+        officePhotoFiles.slice(0, 8).forEach((f) => {
+          if (f instanceof File) fd.append('images', f)
+        })
+        data = await apiFetch('/api/company/office-images', { method: 'POST', body: fd })
+      }
       applyServerPayload(data)
       notify('Company registered and submitted for verification')
       return data
@@ -528,6 +547,77 @@ export function useAppState() {
     [runAction],
   )
 
+  const uploadAgniveerPhoto = useCallback(
+    (file) => {
+      const fd = new FormData()
+      fd.append('photo', file)
+      return runAction(
+        () => apiFetch('/api/agniveer/photo', { method: 'POST', body: fd }),
+        'Profile photo updated',
+      )
+    },
+    [runAction],
+  )
+
+  const deleteAgniveerPhoto = useCallback(
+    () =>
+      runAction(
+        () => apiFetch('/api/agniveer/photo', { method: 'DELETE' }),
+        'Profile photo removed',
+        'info',
+      ),
+    [runAction],
+  )
+
+  const uploadCompanyLogo = useCallback(
+    (file) => {
+      const fd = new FormData()
+      fd.append('logo', file)
+      return runAction(
+        () => apiFetch('/api/company/logo', { method: 'POST', body: fd }),
+        'Company logo updated',
+      )
+    },
+    [runAction],
+  )
+
+  const deleteCompanyLogo = useCallback(
+    () =>
+      runAction(
+        () => apiFetch('/api/company/logo', { method: 'DELETE' }),
+        'Company logo removed',
+        'info',
+      ),
+    [runAction],
+  )
+
+  const uploadCompanyOfficeImages = useCallback(
+    (files, caption = '') => {
+      const fd = new FormData()
+      if (caption) fd.append('caption', caption)
+      Array.from(files || [])
+        .slice(0, 8)
+        .forEach((f) => {
+          if (f instanceof File) fd.append('images', f)
+        })
+      return runAction(
+        () => apiFetch('/api/company/office-images', { method: 'POST', body: fd }),
+        'Office / site images uploaded',
+      )
+    },
+    [runAction],
+  )
+
+  const deleteCompanyOfficeImage = useCallback(
+    (imageId) =>
+      runAction(
+        () => apiFetch(`/api/company/office-images/${imageId}`, { method: 'DELETE' }),
+        'Office image removed',
+        'info',
+      ),
+    [runAction],
+  )
+
   const setLanguage = useCallback(
     (language) =>
       runAction(
@@ -625,6 +715,12 @@ export function useAppState() {
     verifyAgniveerDoc,
     verifyCompanyDoc,
     resolveReport,
+    uploadAgniveerPhoto,
+    deleteAgniveerPhoto,
+    uploadCompanyLogo,
+    deleteCompanyLogo,
+    uploadCompanyOfficeImages,
+    deleteCompanyOfficeImage,
     setLanguage,
     deleteAccount,
     withdrawConsent,

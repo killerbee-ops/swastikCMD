@@ -49,6 +49,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
     habitsText: '',
     selectedDocs: ['discharge', 'skill', 'gov_id', 'marksheet'],
     openToWork: true,
+    photoFile: null,
     jobRole: 'Security guard, supervisor, driver',
     preferredCity: 'Chandigarh',
     secondCity: 'Delhi',
@@ -78,6 +79,8 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
     psaraNumber: '',
     psaraValidUntil: '',
     industry: 'Security Services',
+    logoFile: null,
+    officePhotoFiles: [],
     docsStatus: {},
     acceptedDpdp: false,
     acceptedFairHiring: false,
@@ -432,12 +435,45 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                 </p>
                 <h1 className="mt-1 font-mono text-xl font-medium">About you</h1>
               </div>
-              <div className="flex items-center justify-between rounded-md border border-[#e2e0d8] bg-[#faf9f6] px-4 py-3 text-xs">
-                <span className="font-medium">Profile photo</span>
-                <label className={`cursor-pointer ${theme.secondary}`}>
-                  Upload
-                  <input type="file" accept="image/*" className="hidden" />
-                </label>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#e2e0d8] bg-[#faf9f6] px-4 py-3 text-xs">
+                <div className="flex items-center gap-3">
+                  {agn.photoFile ? (
+                    <img
+                      src={URL.createObjectURL(agn.photoFile)}
+                      alt="Profile preview"
+                      className="h-10 w-10 rounded object-cover border border-[#d8d5cc]"
+                    />
+                  ) : null}
+                  <div>
+                    <p className="font-medium">Profile photo (optional)</p>
+                    <p className="text-[11px] text-stone-500">
+                      {agn.photoFile ? agn.photoFile.name : 'Passport-size JPG/PNG/WEBP (max 5 MB)'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {agn.photoFile && (
+                    <button
+                      type="button"
+                      onClick={() => setAgn((a) => ({ ...a, photoFile: null }))}
+                      className="text-xs text-stone-500 hover:text-red-700"
+                    >
+                      Remove
+                    </button>
+                  )}
+                  <label className={`cursor-pointer ${theme.secondary}`}>
+                    {agn.photoFile ? 'Change' : 'Upload'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null
+                        if (file) setAgn((a) => ({ ...a, photoFile: file }))
+                      }}
+                    />
+                  </label>
+                </div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
@@ -978,12 +1014,98 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                 </p>
                 <h1 className="mt-1 font-mono text-xl font-medium">Company profile</h1>
               </div>
-              <div className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
-                <span className="font-medium">Company logo</span>
-                <label className={`cursor-pointer ${theme.secondary}`}>
-                  Upload
-                  <input type="file" accept="image/*" className="hidden" />
-                </label>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
+                <div className="flex items-center gap-3">
+                  {comp.logoFile ? (
+                    <img
+                      src={URL.createObjectURL(comp.logoFile)}
+                      alt="Company logo preview"
+                      className="h-10 w-10 rounded object-cover border border-slate-300"
+                    />
+                  ) : null}
+                  <div>
+                    <p className="font-medium">Company logo (optional)</p>
+                    <p className="text-[11px] text-slate-500">
+                      {comp.logoFile ? comp.logoFile.name : 'PNG, JPG, or WEBP (max 5 MB)'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {comp.logoFile && (
+                    <button
+                      type="button"
+                      onClick={() => setComp((c) => ({ ...c, logoFile: null }))}
+                      className="text-xs text-slate-500 hover:text-red-700"
+                    >
+                      Remove
+                    </button>
+                  )}
+                  <label className={`cursor-pointer ${theme.secondary}`}>
+                    {comp.logoFile ? 'Change' : 'Upload'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null
+                        if (file) setComp((c) => ({ ...c, logoFile: file }))
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+              <div className="space-y-2.5 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-medium">Company office & site photos (optional)</p>
+                    <p className="text-[11px] text-slate-500">
+                      Show your main office, dispatch yard, or training facility to ex-Agniveers (up to 6 photos).
+                    </p>
+                  </div>
+                  <label className={`cursor-pointer ${theme.secondary}`}>
+                    Add office photos
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const picked = Array.from(e.target.files || [])
+                        if (picked.length > 0) {
+                          setComp((c) => ({
+                            ...c,
+                            officePhotoFiles: [...(c.officePhotoFiles || []), ...picked].slice(0, 6),
+                          }))
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+                {comp.officePhotoFiles?.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2 pt-1 sm:grid-cols-6">
+                    {comp.officePhotoFiles.map((f, idx) => (
+                      <div key={`${f.name}-${idx}`} className="group relative overflow-hidden rounded border border-slate-300 bg-white">
+                        <img
+                          src={URL.createObjectURL(f)}
+                          alt={f.name}
+                          className="h-14 w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setComp((c) => ({
+                              ...c,
+                              officePhotoFiles: c.officePhotoFiles.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="w-full bg-slate-900/80 py-0.5 text-[10px] text-white"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium">About the company *</label>

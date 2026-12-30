@@ -10,6 +10,13 @@ const ALLOWED_MIMES = new Set([
   'image/webp',
 ])
 
+const ALLOWED_IMAGE_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+])
+
 export const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
@@ -18,6 +25,18 @@ export const upload = multer({
       cb(null, true)
     } else {
       cb(new Error('Only PDF, PNG, JPG, and WEBP files are allowed'))
+    }
+  },
+})
+
+export const uploadImage = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (!file.mimetype || ALLOWED_IMAGE_MIMES.has(file.mimetype.toLowerCase())) {
+      cb(null, true)
+    } else {
+      cb(new Error('Only PNG, JPG, and WEBP image files are allowed (max 5 MB)'))
     }
   },
 })

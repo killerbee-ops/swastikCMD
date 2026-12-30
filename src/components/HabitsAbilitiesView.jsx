@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Plus, Pencil, Trash2, Check, X, ArrowUpRight } from 'lucide-react'
+import { Plus, Pencil, Trash2, Check, X, ArrowUpRight, Upload } from 'lucide-react'
 import { Modal, StatusText, btnPrimary, btnSecondary, inputCls } from './UI'
 import {
   ABILITY_CATEGORIES,
@@ -184,8 +184,43 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
       <section className="space-y-6 border-b border-[#e2e0d8] pb-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[4px] bg-[#2d3a2e] text-sm font-semibold text-white">
-              {initials(profile.fullName)}
+            <div className="flex shrink-0 flex-col items-center gap-1.5">
+              {profile.photoUrl ? (
+                <img
+                  src={profile.photoUrl}
+                  alt={profile.fullName}
+                  className="h-16 w-16 rounded-[4px] border border-[#d8d5cc] object-cover"
+                />
+              ) : (
+                <div className="flex h-16 w-16 items-center justify-center rounded-[4px] bg-[#2d3a2e] text-base font-semibold text-white">
+                  {initials(profile.fullName)}
+                </div>
+              )}
+              <div className="flex items-center gap-2 text-[11px]">
+                <label className="inline-flex cursor-pointer items-center gap-1 font-medium text-[#2d3a2e] hover:underline underline-offset-2">
+                  <Upload className="h-3 w-3" />
+                  {profile.photoUrl ? 'Change' : 'Add photo'}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      if (file) actions.uploadAgniveerPhoto(file)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+                {profile.photoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => actions.deleteAgniveerPhoto()}
+                    className="text-stone-400 hover:text-red-700"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

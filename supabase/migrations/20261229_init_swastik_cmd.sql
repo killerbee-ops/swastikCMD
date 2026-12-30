@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS agniveer_profiles (
   availability TEXT NOT NULL DEFAULT 'Immediate joining',
   bio TEXT NOT NULL DEFAULT '',
   identity_level TEXT NOT NULL DEFAULT 'Verified',
+  photo_storage_path TEXT,
   nominee_name TEXT NOT NULL DEFAULT '',
   nominee_contact TEXT NOT NULL DEFAULT '',
   training_json TEXT NOT NULL DEFAULT '[]',
@@ -112,7 +113,19 @@ CREATE TABLE IF NOT EXISTS companies (
   gstin TEXT NOT NULL DEFAULT '',
   psara_number TEXT NOT NULL DEFAULT '',
   psara_valid_until TEXT NOT NULL DEFAULT '',
+  logo_storage_path TEXT,
   looking_for_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS company_images (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  caption TEXT NOT NULL DEFAULT '',
+  file_name TEXT,
+  storage_path TEXT NOT NULL,
+  mime_type TEXT,
+  file_size INTEGER DEFAULT 0,
   created_at TEXT NOT NULL
 );
 
@@ -251,6 +264,7 @@ CREATE INDEX IF NOT EXISTS idx_habits_user ON habits (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_abilities_user ON abilities (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_companies_owner ON companies (owner_user_id);
 CREATE INDEX IF NOT EXISTS idx_company_docs_company ON company_compliance_docs (company_id, uploaded_at DESC);
+CREATE INDEX IF NOT EXISTS idx_company_images_company ON company_images (company_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_job_posts_company ON job_posts (company_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_requests_company ON consent_requests (company_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_requests_person ON consent_requests (person_id, created_at DESC);
@@ -269,6 +283,7 @@ ALTER TABLE habits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE abilities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE companies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE company_compliance_docs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE company_images ENABLE ROW LEVEL SECURITY;
 ALTER TABLE job_posts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE shortlists ENABLE ROW LEVEL SECURITY;
 ALTER TABLE consent_requests ENABLE ROW LEVEL SECURITY;

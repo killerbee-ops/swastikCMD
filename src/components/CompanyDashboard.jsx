@@ -56,6 +56,8 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
   // Company profile editor & new rich job post form
   const [editCompanyOpen, setEditCompanyOpen] = useState(false)
   const [companyForm, setCompanyForm] = useState(activeCompany)
+  const [officeCaption, setOfficeCaption] = useState('')
+  const [previewOfficeImage, setPreviewOfficeImage] = useState(null)
   const [addingRole, setAddingRole] = useState(false)
   const [roleForm, setRoleForm] = useState({
     title: '',
@@ -334,9 +336,17 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                       >
                         <td className="py-3 pl-4 pr-3">
                           <div className="flex items-center gap-3">
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] bg-[#1f262c] text-[11px] font-medium text-white">
-                              {initials(cand.fullName)}
-                            </div>
+                            {cand.photoUrl ? (
+                              <img
+                                src={cand.photoUrl}
+                                alt={cand.fullName}
+                                className="h-8 w-8 shrink-0 rounded-[4px] border border-slate-200 object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] bg-[#1f262c] text-[11px] font-medium text-white">
+                                {initials(cand.fullName)}
+                              </div>
+                            )}
                             <div>
                               <p className="font-medium text-slate-950">{cand.fullName}</p>
                               <p className="text-xs text-slate-500">{cand.trade}</p>
@@ -572,8 +582,42 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
           <section className="border border-slate-200 bg-white p-6">
             <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[4px] bg-[#1f262c] text-sm font-semibold text-white">
-                  {activeCompany.initials}
+                <div className="flex shrink-0 flex-col items-center gap-1.5">
+                  {activeCompany.logoUrl ? (
+                    <img
+                      src={activeCompany.logoUrl}
+                      alt={activeCompany.name}
+                      className="h-14 w-14 rounded-[4px] border border-slate-200 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 items-center justify-center rounded-[4px] bg-[#1f262c] text-sm font-semibold text-white">
+                      {activeCompany.initials}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <label className="cursor-pointer font-medium text-[#1f262c] hover:underline underline-offset-2">
+                      {activeCompany.logoUrl ? 'Change logo' : 'Add logo'}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0]
+                          if (file) actions.uploadCompanyLogo(file)
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                    {activeCompany.logoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => actions.deleteCompanyLogo()}
+                        className="text-slate-400 hover:text-red-700"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -632,6 +676,99 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                 </dd>
               </div>
             </dl>
+          </section>
+
+          {/* Company Office & Site Images */}
+          <section className="space-y-3 border border-slate-200 bg-white p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Company office & workplace photos ({(activeCompany.officeImages || []).length}/8)
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Real photos of your office, warehouse, or guard command post visible to applying ex-Agniveers.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={officeCaption}
+                  onChange={(e) => setOfficeCaption(e.target.value)}
+                  placeholder="Optional caption (e.g., Jaipur HQ)"
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#1f262c] focus:outline-none sm:w-52"
+                />
+                <label className={`cursor-pointer ${cBtnPrimary}`}>
+                  <Upload className="h-3.5 w-3.5" />
+                  Add office photos
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const files = e.target.files
+                      if (files && files.length > 0) {
+                        actions.uploadCompanyOfficeImages(files, officeCaption)
+                        setOfficeCaption('')
+                      }
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+
+            {(activeCompany.officeImages || []).length === 0 ? (
+              <p className="rounded border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
+                No office or workplace photos uploaded yet.
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {(activeCompany.officeImages || []).map((img) => (
+                  <div key={img.id} className="overflow-hidden rounded border border-slate-200 bg-slate-50">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewOfficeImage(img)}
+                      className="block w-full text-left"
+                    >
+                      <img
+                        src={img.url}
+                        alt={img.caption || img.fileName || 'Office photo'}
+                        className="h-32 w-full object-cover transition hover:opacity-90"
+                      />
+                    </button>
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-2 text-[11px]">
+                      <span className="truncate font-medium text-slate-700">
+                        {img.caption || img.fileName || 'Office'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => actions.deleteCompanyOfficeImage(img.id)}
+                        className="shrink-0 text-slate-400 hover:text-red-700"
+                        aria-label="Delete office image"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {previewOfficeImage && (
+              <Modal
+                open={Boolean(previewOfficeImage)}
+                onClose={() => setPreviewOfficeImage(null)}
+                title={previewOfficeImage.caption || 'Company office photo'}
+                subtitle={previewOfficeImage.fileName}
+              >
+                <img
+                  src={previewOfficeImage.url}
+                  alt={previewOfficeImage.caption || 'Office photo'}
+                  className="max-h-[70vh] w-full rounded object-contain"
+                />
+              </Modal>
+            )}
           </section>
 
           {/* Company Compliance Documents Checklist */}
@@ -974,7 +1111,16 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
         {selectedCandidate && (
           <div className="space-y-6">
             <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-start sm:justify-between">
-              <p className="text-sm leading-relaxed text-slate-600">{selectedCandidate.bio}</p>
+              <div className="flex items-start gap-3">
+                {selectedCandidate.photoUrl && (
+                  <img
+                    src={selectedCandidate.photoUrl}
+                    alt={selectedCandidate.fullName}
+                    className="h-14 w-14 shrink-0 rounded-[4px] border border-slate-200 object-cover"
+                  />
+                )}
+                <p className="text-sm leading-relaxed text-slate-600">{selectedCandidate.bio}</p>
+              </div>
               <div className="flex shrink-0 items-center gap-2">
                 <button
                   type="button"

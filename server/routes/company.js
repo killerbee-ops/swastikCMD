@@ -1,7 +1,7 @@
 import express from 'express'
 import { db, logActivity } from '../db.js'
 import { generateId } from '../auth.js'
-import { requireAuth, requireRole, upload } from '../middleware.js'
+import { requireAuth, requireRole, upload, uploadImage } from '../middleware.js'
 import { deleteStoredFile, readStoredFile, saveUploadedFile } from '../storage.js'
 import { buildWorkspaceForUser } from '../hydrate.js'
 
@@ -56,6 +56,118 @@ router.put('/profile', requireRole('company'), async (req, res) => {
 
   await logActivity(req.user.id, b.name ?? company.name, 'Updated company profile & compliance identifiers', 'profile')
   res.json(await buildWorkspaceForUser(req.user))
+})
+
+// Company Logo upload, delete & view
+router.post('/logo', requireRole('company'), uploadImage.single('logo'), async (req, res) => {
+  const company = await getOwnedCompany(req.user.id)
+  if (!company) return res.status(404).json({ error: 'Company not found' })
+  if (!req.file) return res.status(400).json({ error: 'Please select a logo image (PNG, JPG, WEBP)' })
+
+  const nextPath = await saveUploadedFile(req.file)
+  if (company.logo_storage_path) {
+    await deleteStoredFile(company.logo_storage_path)
+  }
+  await db.prepare('UPDATE companies SET logo_storage_path = ? WHERE id = ?').run(nextPath, company.id)
+  await logActivity(req.user.id, company.name, 'Updated company logo', 'profile')
+  res.json(await buildWorkspaceForUser(req.user))
+})
+
+router.delete('/logo', requireRole('company'), async (req, res) => {
+  const company = await getOwnedCompany(req.user.id)
+  if (!company) return res.status(404).json({ error: 'Company not found' })
+  if (company.logo_storage_path) {
+    await deleteStoredFile(company.logo_storage_path)
+  }
+  await db.prepare('UPDATE companies SET logo_storage_path = NULL WHERE id = ?').run(company.id)
+  res.json(await buildWorkspaceForUser(req.user))
+})
+
+router.get('/:companyId/logo', async (req, res) => {
+  const comp = await db
+    .prepare('SELECT logo_storage_path FROM companies WHERE id = ?')
+    .get(req.params.companyId)
+  if (!comp?.logo_storage_path) return res.status(404).json({ error: 'Logo not found' })
+  const buf = await readStoredFile(comp.logo_storage_path)
+  if (!buf) return res.status(404).json({ error: 'Logo file missing from storage' })
+  const ext = comp.logo_storage_path.split('.').pop()?.toLowerCase()
+  res.setHeader('Content-Type', ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg')
+  res.setHeader('Cache-Control', 'public, max-age=300')
+  res.send(buf)
+})
+
+// Company Office / Site Images upload, delete & view
+router.post('/office-images', requireRole('company'), uploadImage.array('images', 8), async (req, res) => {
+  const company = await getOwnedCompany(req.user.id)
+  if (!company) return res.status(404).json({ error: 'Company not found' })
+
+  const files = Array.isArray(req.files) ? req.files : []
+  if (files.length === 0) {
+    return res.status(400).json({ error: 'Select one or more office / site photos (PNG, JPG, WEBP)' })
+  }
+
+  const countRow = await db
+    .prepare('SELECT COUNT(*) AS count FROM company_images WHERE company_id = ?')
+    .get(company.id)
+  if (Number(countRow?.count || 0) + files.length > 8) {
+    return res.status(400).json({ error: 'Maximum 8 office/site images allowed per company' })
+  }
+
+  const caption = String(req.body?.caption || '').trim()
+  const now = new Date().toISOString()
+
+  for (const file of files) {
+    const storagePath = await saveUploadedFile(file)
+    await db
+      .prepare(`
+        INSERT INTO company_images (
+          id, company_id, caption, file_name, storage_path, mime_type, file_size, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        generateId('cimg'),
+        company.id,
+        caption || file.originalname.replace(/\.[^.]+$/, ''),
+        file.originalname || 'office.jpg',
+        storagePath,
+        file.mimetype || 'image/jpeg',
+        file.size || 0,
+        now,
+      )
+  }
+
+  await logActivity(req.user.id, company.name, `Added ${files.length} company office photo${files.length === 1 ? '' : 's'}`, 'upload')
+  res.status(201).json(await buildWorkspaceForUser(req.user))
+})
+
+router.delete('/office-images/:imageId', requireRole('company'), async (req, res) => {
+  const company = await getOwnedCompany(req.user.id)
+  if (!company) return res.status(404).json({ error: 'Company not found' })
+
+  const img = await db
+    .prepare('SELECT * FROM company_images WHERE id = ? AND company_id = ?')
+    .get(req.params.imageId, company.id)
+  if (!img) return res.status(404).json({ error: 'Image not found' })
+
+  if (img.storage_path) {
+    await deleteStoredFile(img.storage_path)
+  }
+  await db.prepare('DELETE FROM company_images WHERE id = ? AND company_id = ?').run(img.id, company.id)
+  res.json(await buildWorkspaceForUser(req.user))
+})
+
+router.get('/:companyId/office-images/:imageId', async (req, res) => {
+  const img = await db
+    .prepare('SELECT * FROM company_images WHERE id = ? AND company_id = ?')
+    .get(req.params.imageId, req.params.companyId)
+  if (!img?.storage_path) return res.status(404).json({ error: 'Office image not found' })
+
+  const buf = await readStoredFile(img.storage_path)
+  if (!buf) return res.status(404).json({ error: 'Image file missing from storage' })
+
+  res.setHeader('Content-Type', img.mime_type || 'image/jpeg')
+  res.setHeader('Cache-Control', 'public, max-age=300')
+  res.send(buf)
 })
 
 router.post('/compliance-docs', requireRole('company'), upload.single('file'), async (req, res) => {

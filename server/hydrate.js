@@ -42,6 +42,10 @@ async function formatCompanyRow(c) {
     .prepare('SELECT * FROM company_compliance_docs WHERE company_id = ? ORDER BY uploaded_at DESC')
     .all(c.id)
 
+  const compImages = await db
+    .prepare('SELECT * FROM company_images WHERE company_id = ? ORDER BY created_at DESC')
+    .all(c.id)
+
   const docsStatus = {}
   const complianceDocs = compDocs.map((d) => {
     docsStatus[d.doc_key] = d.status
@@ -57,6 +61,14 @@ async function formatCompanyRow(c) {
     }
   })
 
+  const officeImages = compImages.map((img) => ({
+    id: img.id,
+    caption: img.caption || '',
+    fileName: img.file_name || '',
+    url: `/api/company/${c.id}/office-images/${img.id}`,
+    createdAt: img.created_at,
+  }))
+
   return {
     id: c.id,
     ownerUserId: c.owner_user_id,
@@ -66,6 +78,10 @@ async function formatCompanyRow(c) {
     trustTier: c.trust_tier,
     accent: c.accent,
     initials: c.initials,
+    logoUrl: c.logo_storage_path
+      ? `/api/company/${c.id}/logo?v=${encodeURIComponent(c.logo_storage_path)}`
+      : null,
+    officeImages,
     description: c.description,
     employees: c.employees,
     contactEmail: c.contact_email,
@@ -216,6 +232,9 @@ export async function buildWorkspaceForUser(user) {
             availability: p.availability,
             bio: p.bio,
             identityLevel: p.identity_level,
+            photoUrl: p.photo_storage_path
+              ? `/api/agniveer/photo/${p.user_id}?v=${encodeURIComponent(p.photo_storage_path)}`
+              : null,
             nomineeName: p.nominee_name || '',
             nomineeContact: p.nominee_contact || '',
             trainingCompleted: parseJson(p.training_json, []),
@@ -328,6 +347,9 @@ export async function buildWorkspaceForUser(user) {
           dateOfBirth: p.hide_dob && unlockedSet.size === 0 ? 'Hidden until approved' : p.date_of_birth,
           shifts: prefs.shifts || ['Day'],
           bio: p.bio,
+          photoUrl: p.photo_storage_path
+            ? `/api/agniveer/photo/${p.user_id}?v=${encodeURIComponent(p.photo_storage_path)}`
+            : null,
           documents: docs,
           habits: visibleHabits,
           abilities: visibleAbilities,

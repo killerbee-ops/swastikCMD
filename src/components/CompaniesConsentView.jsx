@@ -171,7 +171,14 @@ export default function CompaniesConsentView({ state, actions }) {
                 className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {company.logoUrl ? (
+                      <img
+                        src={company.logoUrl}
+                        alt={company.name}
+                        className="h-7 w-7 shrink-0 rounded-[3px] border border-[#e2e0d8] object-cover"
+                      />
+                    ) : null}
                     <h3 className="text-sm font-medium text-[#161816]">{company.name}</h3>
                     <span className="text-xs text-stone-500">
                       {company.industry} · {company.location}
@@ -188,6 +195,26 @@ export default function CompaniesConsentView({ state, actions }) {
                         .map((r) => `${r.title} (${r.location}, ${r.tenurePref})`)
                         .join(' · ')}
                     </p>
+                  )}
+                  {(company.officeImages || []).length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {company.officeImages.map((img) => (
+                        <a
+                          key={img.id}
+                          href={img.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="group overflow-hidden rounded border border-[#e2e0d8] bg-[#faf9f6]"
+                          title={img.caption || 'Office photo'}
+                        >
+                          <img
+                            src={img.url}
+                            alt={img.caption || company.name}
+                            className="h-14 w-20 object-cover transition group-hover:opacity-85"
+                          />
+                        </a>
+                      ))}
+                    </div>
                   )}
                 </div>
                 <button

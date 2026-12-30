@@ -155,9 +155,17 @@ export default function JobsView({ state, actions }) {
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
-                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-[3px] bg-[#2d3a2e] text-[9px] font-semibold text-white">
-                          {company.initials}
-                        </span>
+                        {company.logoUrl ? (
+                          <img
+                            src={company.logoUrl}
+                            alt={company.name}
+                            className="h-5 w-5 rounded-[3px] border border-[#e2e0d8] object-cover"
+                          />
+                        ) : (
+                          <span className="inline-flex h-5 w-5 items-center justify-center rounded-[3px] bg-[#2d3a2e] text-[9px] font-semibold text-white">
+                            {company.initials}
+                          </span>
+                        )}
                         <span className="font-medium text-stone-700">{company.name}</span>
                         <span>·</span>
                         <span>{company.trustTier}</span>
@@ -325,6 +333,31 @@ export default function JobsView({ state, actions }) {
                 </dd>
               </div>
             </dl>
+
+            {(detailJob.company.officeImages || []).length > 0 && (
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-stone-500">
+                  Employer office & workplace photos
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {detailJob.company.officeImages.map((img) => (
+                    <a
+                      key={img.id}
+                      href={img.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="overflow-hidden rounded border border-[#e2e0d8] bg-[#faf9f6]"
+                    >
+                      <img
+                        src={img.url}
+                        alt={img.caption || detailJob.company.name}
+                        className="h-20 w-full object-cover"
+                      />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="flex items-center justify-between gap-3">
               <button

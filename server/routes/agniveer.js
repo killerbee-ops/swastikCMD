@@ -1,7 +1,7 @@
 import express from 'express'
 import { db, logActivity } from '../db.js'
 import { clearSessionCookie, generateId, maskIdentifier } from '../auth.js'
-import { requireAuth, requireRole, upload } from '../middleware.js'
+import { requireAuth, requireRole, upload, uploadImage } from '../middleware.js'
 import { deleteStoredFile, readStoredFile, saveUploadedFile } from '../storage.js'
 import { buildWorkspaceForUser, canCompanyAccessDoc } from '../hydrate.js'
 
@@ -65,6 +65,71 @@ router.put('/profile', requireRole('agniveer'), async (req, res) => {
 
   await logActivity(req.user.id, b.fullName ?? current.full_name, 'Updated service profile details', 'profile')
   res.json(await buildWorkspaceForUser(req.user))
+})
+
+// Profile Photo upload, delete & authenticated view
+router.post('/photo', requireRole('agniveer'), uploadImage.single('photo'), async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'Please select an image file (PNG, JPG, or WEBP)' })
+  }
+  const current = await db
+    .prepare('SELECT full_name, photo_storage_path FROM agniveer_profiles WHERE user_id = ?')
+    .get(req.user.id)
+  if (!current) return res.status(404).json({ error: 'Profile not found' })
+
+  const nextPath = await saveUploadedFile(req.file)
+  if (current.photo_storage_path) {
+    await deleteStoredFile(current.photo_storage_path)
+  }
+
+  await db
+    .prepare('UPDATE agniveer_profiles SET photo_storage_path = ? WHERE user_id = ?')
+    .run(nextPath, req.user.id)
+
+  await logActivity(req.user.id, current.full_name || 'Agniveer', 'Updated profile photograph', 'profile')
+  res.json(await buildWorkspaceForUser(req.user))
+})
+
+router.delete('/photo', requireRole('agniveer'), async (req, res) => {
+  const current = await db
+    .prepare('SELECT full_name, photo_storage_path FROM agniveer_profiles WHERE user_id = ?')
+    .get(req.user.id)
+  if (!current) return res.status(404).json({ error: 'Profile not found' })
+
+  if (current.photo_storage_path) {
+    await deleteStoredFile(current.photo_storage_path)
+  }
+  await db
+    .prepare('UPDATE agniveer_profiles SET photo_storage_path = NULL WHERE user_id = ?')
+    .run(req.user.id)
+
+  await logActivity(req.user.id, current.full_name || 'Agniveer', 'Removed profile photograph', 'profile')
+  res.json(await buildWorkspaceForUser(req.user))
+})
+
+router.get('/photo/:userId', requireAuth, async (req, res) => {
+  if (req.user.role === 'agniveer' && req.user.id !== req.params.userId) {
+    return res.status(403).json({ error: 'Access denied' })
+  }
+  const row = await db
+    .prepare('SELECT photo_storage_path FROM agniveer_profiles WHERE user_id = ?')
+    .get(req.params.userId)
+  if (!row?.photo_storage_path) {
+    return res.status(404).json({ error: 'Profile photo not found' })
+  }
+  const buf = await readStoredFile(row.photo_storage_path)
+  if (!buf) return res.status(404).json({ error: 'Profile photo missing from storage' })
+
+  const ext = row.photo_storage_path.split('.').pop()?.toLowerCase()
+  const mime =
+    ext === 'png'
+      ? 'image/png'
+      : ext === 'webp'
+        ? 'image/webp'
+        : 'image/jpeg'
+  res.setHeader('Content-Type', mime)
+  res.setHeader('Cache-Control', 'private, max-age=300')
+  res.send(buf)
 })
 
 // Habits
@@ -346,6 +411,12 @@ router.get('/export', requireRole('agniveer'), async (req, res) => {
 })
 
 router.delete('/account', requireRole('agniveer'), async (req, res) => {
+  const profile = await db
+    .prepare('SELECT photo_storage_path FROM agniveer_profiles WHERE user_id = ?')
+    .get(req.user.id)
+  if (profile?.photo_storage_path) {
+    await deleteStoredFile(profile.photo_storage_path)
+  }
   const docs = await db.prepare('SELECT storage_path FROM documents WHERE user_id = ?').all(req.user.id)
   for (const d of docs) {
     if (d.storage_path) {
