@@ -35,7 +35,9 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
     applications = [],
     candidates = [],
     requests = [],
+    consents = [],
     auditLog = [],
+    consentActive = true,
   } = state
 
   const activeCompany =
@@ -97,9 +99,15 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
   )
 
   const getApprovedDocIds = (personId) => {
+    const todayIso = new Date().toISOString().slice(0, 10)
     const set = new Set()
     companyRequests
-      .filter((r) => r.personId === personId && r.status === 'Approved')
+      .filter(
+        (r) =>
+          r.personId === personId &&
+          r.status === 'Approved' &&
+          (!r.expiresAt || r.expiresAt >= todayIso),
+      )
       .forEach((r) => r.documentIds.forEach((id) => set.add(id)))
     return set
   }
@@ -232,9 +240,14 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
       {/* TAB 1: EX-AGNIVEER ROSTER */}
       {companyTab === 'roster' && (
         <div className="space-y-4">
+          {!consentActive && (
+            <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs leading-relaxed text-red-900">
+              <span className="font-semibold">Consent Withdrawn:</span> You withdrew employer platform consent. Candidate roster discovery, document access, requests, and job posts are blocked until you give consent again under <span className="font-medium">Company & Posts</span>.
+            </div>
+          )}
           {activeCompany.trustTier === 'Pending review' && (
             <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
-              <span className="font-semibold">Verification Pending:</span> Your company compliance filings are awaiting Verification Desk approval. Candidate profiles and document requests are locked until your company is verified. You can upload compliance docs and office photos in <span className="font-medium">Company & Posts</span>.
+              <span className="font-semibold">Verification Pending:</span> Your company compliance filings are awaiting Verification Desk approval. Candidate profiles, document requests, and live job posts are locked/hidden until your company is verified. You can upload compliance docs and office photos in <span className="font-medium">Company & Posts</span>.
             </div>
           )}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -870,12 +883,15 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                   Your posts ({(activeCompany.openRoles || []).length})
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Published live inside the Agniveer Portal Jobs tab.
+                  {activeCompany.trustTier === 'Pending review' || !consentActive
+                    ? 'Posts are hidden from Agniveers while your company is Pending review or consent is withdrawn.'
+                    : 'Published live inside the Agniveer Portal Jobs tab.'}
                 </p>
               </div>
               {!addingRole && (
                 <button
                   type="button"
+                  disabled={activeCompany.trustTier === 'Pending review' || !consentActive}
                   onClick={() => setAddingRole(true)}
                   className={cBtnPrimary}
                 >
@@ -1201,7 +1217,7 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                   onClick={async () => {
                     if (
                       window.confirm(
-                        'Are you sure you want to permanently delete this company account, job posts, and uploaded compliance documents?',
+                        'Delete your company account? Company profile, job posts, and uploaded compliance/office files are removed immediately. Minimum registration metadata, consent records, and logs are kept access-restricted for 400 days.',
                       )
                     ) {
                       await actions.deleteCompanyAccount()
@@ -1211,6 +1227,47 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                 >
                   Delete company account
                 </button>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-100 pt-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Employer consent record ({consents.length})
+                </h3>
+                <ul className="divide-y divide-slate-100 border-y border-slate-200">
+                  {consents.map((c) => {
+                    const latestForType = consents.find((item) => item.consentType === c.consentType)
+                    const isLatest = latestForType?.id === c.id
+                    return (
+                      <li key={c.id} className="flex items-start justify-between gap-3 py-2 text-[11px]">
+                        <div>
+                          <p className="font-medium text-slate-900">{c.consentLabel}</p>
+                          <p className="text-slate-500">
+                            Policy {c.policyVersion} · {c.status === 'granted' ? `Granted ${formatDate(c.acceptedAt)}` : `Withdrawn ${formatDate(c.withdrawnAt)}`}
+                          </p>
+                        </div>
+                        {isLatest && c.status === 'granted' ? (
+                          <button
+                            type="button"
+                            onClick={() => actions.withdrawConsent(c.id)}
+                            className="shrink-0 font-medium text-red-700 hover:underline underline-offset-2"
+                          >
+                            Withdraw
+                          </button>
+                        ) : isLatest && c.status === 'withdrawn' ? (
+                          <button
+                            type="button"
+                            onClick={() => actions.regrantConsent(c.consentType)}
+                            className="shrink-0 font-medium text-[#1f262c] hover:underline underline-offset-2"
+                          >
+                            Give consent again
+                          </button>
+                        ) : (
+                          <span className="shrink-0 text-slate-400">History</span>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
               </div>
             </div>
 

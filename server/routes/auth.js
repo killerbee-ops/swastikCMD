@@ -205,6 +205,7 @@ router.post('/login', async (req, res) => {
   }
 
   await resetRateLimit(`login:${clientIp}:${cleanId}`)
+  await db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(new Date().toISOString(), user.id)
   await issueUserSession(res, user)
   await logAuditEvent({
     eventType: 'login',
@@ -316,6 +317,7 @@ router.post('/otp/verify', async (req, res) => {
 
   await db.prepare('UPDATE otp_codes SET used = 1 WHERE id = ?').run(otpRow.id)
   await resetRateLimit(`otp-ver:${clientIp}:${cleanId}`)
+  await db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(new Date().toISOString(), user.id)
   await issueUserSession(res, user)
   await logAuditEvent({
     eventType: 'login',
@@ -391,9 +393,9 @@ router.post('/register/agniveer', async (req, res) => {
 
   await db
     .prepare(
-      'INSERT INTO users (id, role, email, phone, password_hash, language, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO users (id, role, email, phone, password_hash, language, last_login_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     )
-    .run(userId, 'agniveer', email, phone, pwHash, 'English', now)
+    .run(userId, 'agniveer', email, phone, pwHash, 'English', now, now)
 
   const prefs = {
     role: body.jobRole || '',
@@ -431,7 +433,7 @@ router.post('/register/agniveer', async (req, res) => {
       dateOfBirth,
       body.heightWeight || '',
       body.languages || 'Hindi, English',
-      body.openToWork === false ? 0 : 1,
+      body.openToWork === true ? 1 : 0,
       body.canJoinFrom || 'Immediate joining',
       bio,
       JSON.stringify(['Basic military training']),
@@ -458,32 +460,8 @@ router.post('/register/agniveer', async (req, res) => {
     }
   }
 
-  if (Array.isArray(body.selectedDocs)) {
-    for (const key of body.selectedDocs) {
-      const meta = STANDARD_CHECKLIST_META[key]
-      if (!meta) continue
-      await db
-        .prepare(`
-          INSERT INTO documents (
-            id, user_id, checklist_key, title, type, category, issuer, masked_number, status, issued_at, notes, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `)
-        .run(
-          generateId('doc'),
-          userId,
-          key,
-          meta.title,
-          meta.type,
-          meta.category,
-          'Pending upload',
-          '••••',
-          'In review',
-          now.slice(0, 10),
-          'Declared during registration — attach file for verification.',
-          now,
-        )
-    }
-  }
+  // Do not insert fileless placeholder rows in `documents` at sign-up;
+  // real document records are created only when files are uploaded in Documents.
 
   await recordConsent(
     userId,
@@ -544,9 +522,9 @@ router.post('/register/company', async (req, res) => {
       error: 'Required company profile details missing or invalid (office address, CIN/reg no., valid 15-char GSTIN, and company overview)',
     })
   }
-  if (!body.acceptedFee || !body.acceptedDpdp || !body.acceptedFairHiring) {
+  if (!body.acceptedDpdp || !body.acceptedFairHiring) {
     return res.status(400).json({
-      error: 'Employer must accept the DPDP Act 2023 Data Fiduciary undertaking, PSARA/Fair-Hiring compliance, and hiring fee terms',
+      error: 'Employer must accept the DPDP Act 2023 Data Fiduciary undertaking and PSARA/Fair-Hiring compliance terms',
     })
   }
 
@@ -572,9 +550,9 @@ router.post('/register/company', async (req, res) => {
 
   await db
     .prepare(
-      'INSERT INTO users (id, role, email, phone, password_hash, language, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO users (id, role, email, phone, password_hash, language, last_login_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     )
-    .run(userId, 'company', email, phone, pwHash, 'English', now)
+    .run(userId, 'company', email, phone, pwHash, 'English', now, now)
 
   await db
     .prepare(`

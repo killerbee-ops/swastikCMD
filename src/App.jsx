@@ -94,6 +94,7 @@ export default function App() {
     deleteAccount,
     deleteCompanyAccount,
     withdrawConsent,
+    regrantConsent,
     submitGrievance,
     resolveGrievance,
   } = useAppState()
@@ -164,6 +165,7 @@ export default function App() {
     deleteCompanyAccount,
     changePassword,
     withdrawConsent,
+    regrantConsent,
     submitGrievance,
     resolveGrievance,
   }

@@ -1,5 +1,6 @@
 import express from 'express'
 import { db, logActivity, logAuditEvent } from '../db.js'
+import { archiveDeletedUserAndPurgeLive } from '../retention.js'
 import { clearSessionCookie, generateId } from '../auth.js'
 import {
   enforceTotalMultipartSize,
@@ -11,7 +12,7 @@ import {
   uploadImage,
 } from '../middleware.js'
 import { deleteStoredFile, readStoredFile, saveUploadedFile } from '../storage.js'
-import { buildCompanyExport, buildWorkspaceForUser } from '../hydrate.js'
+import { buildCompanyExport, buildWorkspaceForUser, hasActiveConsents } from '../hydrate.js'
 
 const router = express.Router()
 
@@ -359,6 +360,16 @@ router.get('/compliance-docs/:id/file', requireAuth, async (req, res) => {
 router.post('/jobs', requireRole('company'), async (req, res) => {
   const company = await getOwnedCompany(req.user.id)
   if (!company) return res.status(404).json({ error: 'Company not found' })
+  if (company.trust_tier === 'Pending review') {
+    return res.status(403).json({
+      error: 'Company verification is Pending review. Wait for Verification Desk approval before publishing job posts.',
+    })
+  }
+  if (!(await hasActiveConsents(req.user.id, 'company'))) {
+    return res.status(403).json({
+      error: 'Employer consent is withdrawn. Restore consent before publishing job posts.',
+    })
+  }
 
   const b = req.body || {}
   if (!b.title || !String(b.title).trim()) {
@@ -409,6 +420,9 @@ router.delete('/jobs/:id', requireRole('company'), async (req, res) => {
 router.post('/shortlist/:personId', requireRole('company'), async (req, res) => {
   const company = await getOwnedCompany(req.user.id)
   if (!company) return res.status(404).json({ error: 'Company not found' })
+  if (!(await hasActiveConsents(req.user.id, 'company'))) {
+    return res.status(403).json({ error: 'Employer consent is withdrawn' })
+  }
 
   const exists = await db
     .prepare('SELECT 1 FROM shortlists WHERE company_id = ? AND person_id = ?')
@@ -437,26 +451,7 @@ router.get('/export', requireRole('company'), async (req, res) => {
 })
 
 router.delete('/account', requireRole('company'), async (req, res) => {
-  const company = await getOwnedCompany(req.user.id)
-  if (company) {
-    if (company.logo_storage_path) {
-      await deleteStoredFile(company.logo_storage_path)
-    }
-    const officeImgs = await db
-      .prepare('SELECT storage_path FROM company_images WHERE company_id = ?')
-      .all(company.id)
-    for (const img of officeImgs) {
-      if (img.storage_path) await deleteStoredFile(img.storage_path)
-    }
-    const compDocs = await db
-      .prepare('SELECT storage_path FROM company_compliance_docs WHERE company_id = ?')
-      .all(company.id)
-    for (const d of compDocs) {
-      if (d.storage_path) await deleteStoredFile(d.storage_path)
-    }
-    await db.prepare('DELETE FROM companies WHERE id = ?').run(company.id)
-  }
-  await db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id)
+  await archiveDeletedUserAndPurgeLive({ userId: req.user.id })
   clearSessionCookie(res)
   res.json({ ok: true })
 })

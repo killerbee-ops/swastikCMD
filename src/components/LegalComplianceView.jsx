@@ -6,7 +6,7 @@ const TABS = [
   { id: 'privacy', label: 'Privacy & DPDP Act 2023' },
   { id: 'terms', label: 'Terms & Defence OpSec' },
   { id: 'employer', label: 'Employer & PSARA Rules' },
-  { id: 'grievance', label: 'Grievance Officer' },
+  { id: 'grievance', label: 'Grievance Form' },
 ]
 
 export default function LegalComplianceView({
@@ -93,16 +93,15 @@ export default function LegalComplianceView({
       <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-8 sm:py-10">
         <div className="border-b border-[#e2e0d8] pb-4">
           <p className="font-mono text-[11px] uppercase tracking-wider text-stone-500">
-            Policy Version {policyVersion} · Applicable in India
+            Policy Version {policyVersion} · India
           </p>
           <h1 className="mt-1 font-mono text-2xl font-medium">
             {TABS.find((t) => t.id === activeTab)?.label}
           </h1>
         </div>
 
-        {/* Independent Platform Notice */}
         <div className="mt-6 border border-[#d6d3c9] bg-[#ebe9e0] px-4 py-3 text-xs leading-relaxed text-[#161816]">
-          <span className="font-semibold">Independent Platform Notice:</span> SWASTIK CMD is a private employment and consent-based credential registry for ex-Agniveers. It is{' '}
+          <span className="font-semibold">Independent Platform Notice:</span> SWASTIK CMD is a private platform and is{' '}
           <span className="font-semibold">not</span> affiliated with, endorsed by, or an official portal of the Ministry of Defence (MoD), Indian Army, Indian Navy, Indian Air Force, or UIDAI.
         </div>
 
@@ -110,65 +109,65 @@ export default function LegalComplianceView({
           <div className="mt-6 space-y-6 border border-[#e2e0d8] bg-white p-6 text-sm leading-relaxed text-stone-700">
             <section className="space-y-2">
               <h2 className="text-sm font-semibold text-[#161816]">
-                1. Itemised Notice under the Digital Personal Data Protection Act, 2023 (DPDP Act)
+                1. Personal Data Collected & Purpose (DPDP Act, 2023)
               </h2>
-              <p className="text-xs">
-                Under Sections 5 and 6 of the DPDP Act, 2023, SWASTIK CMD acts as a Data Fiduciary when collecting and processing your personal data strictly on your free, specific, informed, unconditional, and unambiguous consent.
-              </p>
               <ul className="list-disc space-y-1 pl-5 text-xs">
                 <li>
-                  <span className="font-medium text-[#161816]">Personal data collected:</span> Name, mobile/email, city/district, service wing & tenure (4 or 6 years), trade, medical fitness category, languages, height/weight, habits, skills, and documents you choose to upload.
+                  <span className="font-medium text-[#161816]">Agniveer registration & profile fields:</span> Full name, mobile number, optional email, city/district & state, date of birth, bio summary, service wing & tenure (4 or 6 years), trade, height/weight, languages, open-to-work & availability status, training courses, personal habits, abilities, job preferences, optional profile photo, and optional nominee name/contact. Profile fields for service number, medical category, exit status, and conduct remain blank because the Admin Verification screen does not populate them.
                 </li>
                 <li>
-                  <span className="font-medium text-[#161816]">Specified purposes:</span> (a) Matching ex-Agniveers with verified civilian/security employers, (b) Verification of authentic exit & educational credentials, and (c) Time-bound, purpose-limited sharing only when you click <span className="font-medium">Approve</span>.
+                  <span className="font-medium text-[#161816]">Uploaded documents & technical logs:</span> Unclassified files you upload (such as discharge certificate, skill certificate, marksheet, ID, police verification, driving/arms licences, and medical fitness documents), consent ledger timestamps, and IP address / browser user-agent metadata in consent and security audit logs.
                 </li>
                 <li>
-                  <span className="font-medium text-[#161816]">No silent sharing:</span> Employers cannot open your uploaded files, issuer reference numbers, or date of birth unless you grant an explicit, time-limited approval (7 days to 1 year, or until revoked).
+                  <span className="font-medium text-[#161816]">How employer visibility works:</span> When your profile has <span className="font-medium">Open to work</span> enabled (off by default) and active consent, verified employers can browse your work summary (name, wing, tenure, trade, location, availability, preferred shifts, and habits/abilities marked visible). Your service number, date of birth, medical category, profile photo, bio, and uploaded documents stay hidden on the server until you approve a request (`7 days`, `30 days`, `90 days`, `1 year`, or `Until revoked`). Approving even one document unlocks those dossier fields along with the selected document(s) until expiry or revocation.
                 </li>
               </ul>
             </section>
 
             <section className="space-y-2 border-t border-[#eceae2] pt-5">
               <h2 className="text-sm font-semibold text-[#161816]">
-                2. Aadhaar Act, 2016 & UIDAI Masked-ID Rules
+                2. Aadhaar & Masked-ID Handling
               </h2>
               <p className="text-xs">
-                In compliance with the Aadhaar (Targeted Delivery of Financial and Other Subsidies, Benefits and Services) Act, 2016 and UIDAI guidelines, SWASTIK CMD{' '}
-                <span className="font-semibold text-[#161816]">does not require Aadhaar</span> and{' '}
-                <span className="font-semibold text-[#161816]">prohibits storing full 12-digit Aadhaar numbers</span>. You may use PAN, Driving Licence, or Passport as an alternative ID, or upload only a <span className="font-medium">Masked Aadhaar</span> (downloaded from myAadhaar / DigiLocker showing only the last 4 digits). Any 12-digit Aadhaar pattern entered into text fields is automatically blocked.
+                SWASTIK CMD does not require Aadhaar — you may use PAN, Driving Licence, or Passport instead, or a Masked Aadhaar (last 4 digits only). 12-digit Aadhaar patterns are blocked automatically on tested server text inputs: registration forms, profile edits, habits, abilities, document upload forms, company profile edits, office image captions, job posts, consent/share requests, job reports, and grievances. Uploaded PDF and image files are <span className="font-medium">not</span> OCR-scanned automatically and rely on uploader confirmation and manual Verification Desk inspection.
               </p>
             </section>
 
             <section className="space-y-2 border-t border-[#eceae2] pt-5">
               <h2 className="text-sm font-semibold text-[#161816]">
-                3. Your Rights as a Data Principal (Sections 11–14, DPDP Act 2023)
+                3. Account Rights (Access, Correction, Consent & Erasure)
               </h2>
               <ul className="list-disc space-y-1 pl-5 text-xs">
                 <li>
-                  <span className="font-medium text-[#161816]">Right to access & portability (Sec. 11):</span> Download a complete JSON copy of your profile, documents, consents, and applications inside <span className="font-mono">Profile → Privacy & settings</span>.
+                  <span className="font-medium text-[#161816]">Access & JSON export:</span> Agniveers (in <span className="font-mono">Profile → Privacy & settings</span>) and Employers (in <span className="font-mono">Company & Posts</span>) can download a JSON export of their own account metadata. Uploaded binary files can be downloaded separately.
                 </li>
                 <li>
-                  <span className="font-medium text-[#161816]">Right to correction & erasure (Sec. 12):</span> Edit any record anytime or permanently delete your account and uploaded files via <span className="font-mono">Delete my account</span>.
+                  <span className="font-medium text-[#161816]">Correction:</span> You can edit self-declared profile fields, habits, abilities, and job preferences anytime. Uploaded documents cannot be edited after submission — delete the document and upload a new one. Your identity badge updates from <span className="font-mono">Self-declared</span> to <span className="font-mono">Verified</span> only when the Verification Desk verifies an uploaded Discharge Certificate.
                 </li>
                 <li>
-                  <span className="font-medium text-[#161816]">Right to withdraw consent (Sec. 6(4)):</span> Revoke access for any single company or withdraw platform consent in <span className="font-mono">Privacy & settings</span>, which immediately revokes all active employer shares.
+                  <span className="font-medium text-[#161816]">Consent withdrawal & re-grant:</span> Either an Agniveer or an Employer can withdraw platform consent anytime in settings. Withdrawal immediately revokes active document approvals, cancels pending requests, and cuts server roster discovery and file downloads (and hides employer job posts). Submitted job applications remain in application history unless closed. You can grant consent again from settings (previously revoked document shares remain revoked until newly approved).
                 </li>
                 <li>
-                  <span className="font-medium text-[#161816]">Right to nominate (Sec. 14):</span> Designate a nominee in your Privacy & settings modal to exercise your rights in the event of death or incapacity.
+                  <span className="font-medium text-[#161816]">Account deletion:</span> Deleting your account immediately removes your profile/company details, documents, uploaded files/photos, job posts, requests, applications, and active sessions from the app. Minimum registration metadata, consent records, and security/activity logs are kept in access-restricted archive tables (not readable by any app route) for <span className="font-medium">400 days</span> and then permanently purged.
                 </li>
                 <li>
-                  <span className="font-medium text-[#161816]">Right to grievance redressal (Sec. 13):</span> Contact our Grievance Officer below before escalating any unresolved complaint to the <span className="font-medium">Data Protection Board of India</span>.
+                  <span className="font-medium text-[#161816]">Nominee contact on file:</span> You can record a nominee name and contact in <span className="font-mono">Privacy & settings</span>; self-service nominee login or automated transfer is not implemented in the application.
                 </li>
               </ul>
             </section>
 
             <section className="space-y-2 border-t border-[#eceae2] pt-5">
               <h2 className="text-sm font-semibold text-[#161816]">
-                4. Data Retention & Security Practices (IT Act, 2000 & SPDI Rules)
+                4. Retention Schedule & Server Controls
               </h2>
-              <p className="text-xs">
-                Passwords are stored with salted <span className="font-mono">scrypt</span> hashes, sessions use signed <span className="font-mono">HttpOnly</span> cookies, uploaded documents are access-controlled per-request on the server, and records are erased immediately upon account deletion or once the stated retention period expires unless retention is required by Indian law.
-              </p>
+              <ul className="list-disc space-y-1 pl-5 text-xs">
+                <li><span className="font-medium text-[#161816]">Deleted accounts:</span> Profile, company data, documents, and files erased immediately; minimal registration details, consent records, and logs purged after <span className="font-mono">400 days</span>.</li>
+                <li><span className="font-medium text-[#161816]">Inactive / unverified accounts:</span> <span className="font-mono">12-month (365-day)</span> policy threshold; automatic deletion is disabled until an advance warning notification provider is configured.</li>
+                <li><span className="font-medium text-[#161816]">Sessions & OTPs:</span> Expired or revoked sessions purged after <span className="font-mono">30 days</span>; used or expired OTP codes purged after <span className="font-mono">1 day</span>.</li>
+                <li><span className="font-medium text-[#161816]">Consent requests & logs:</span> Access stops immediately upon expiry/decline/revocation; inactive request records, <span className="font-mono">audit_log</span>, and <span className="font-mono">activity_log</span> purged after <span className="font-mono">400 days</span>.</li>
+                <li><span className="font-medium text-[#161816]">Resolved grievances:</span> Purged after <span className="font-mono">3 years (1,095 days)</span>.</li>
+                <li><span className="font-medium text-[#161816]">Transport & storage:</span> Passwords use salted <span className="font-mono">scrypt</span> hashes, sessions use server-validated signed <span className="font-mono">HttpOnly</span> cookies, and database TLS verification uses an environment-configured CA when provided.</li>
+              </ul>
             </section>
           </div>
         )}
@@ -177,39 +176,19 @@ export default function LegalComplianceView({
           <div className="mt-6 space-y-6 border border-[#e2e0d8] bg-white p-6 text-sm leading-relaxed text-stone-700">
             <section className="space-y-2">
               <h2 className="text-sm font-semibold text-[#161816]">
-                1. Official Secrets Act, 1923 & Armed Forces OpSec Undertaking
+                1. Non-Classified Service Records (OpSec Undertaking)
               </h2>
               <p className="text-xs">
-                Every ex-Agniveer user strictly undertakes that they will{' '}
-                <span className="font-semibold text-[#161816]">never</span> upload, type, or share:
-              </p>
-              <ul className="list-disc space-y-1 pl-5 text-xs">
-                <li>Classified, secret, confidential, or restricted defence documents;</li>
-                <li>Unit locations, operational postings, deployment coordinates, movement orders, or patrol schedules;</li>
-                <li>Weapon, radar, cryptographic, or tactical SOP manuals; or</li>
-                <li>Personal data or photographs of serving Armed Forces personnel.</li>
-              </ul>
-              <p className="text-xs">
-                Only unclassified post-service certificates (Discharge Certificate, Agniveer Skill Certificate, Educational Equivalence, Civilian Licenses, and Medical Fitness Category) may be uploaded.
+                By registering, users undertake never to upload or enter classified, secret, or restricted defence documents, unit deployment coordinates, movement orders, weapon/cryptographic SOPs, or personal data/photos of serving personnel. Upload only unclassified civilian or exit records.
               </p>
             </section>
 
             <section className="space-y-2 border-t border-[#eceae2] pt-5">
               <h2 className="text-sm font-semibold text-[#161816]">
-                2. Intermediary Role (IT Act, 2000 Sec. 79 & IT Rules, 2021)
+                2. Platform Role & Moderation
               </h2>
               <p className="text-xs">
-                SWASTIK CMD operates as an online intermediary connecting ex-Agniveers and registered employers. Employers are solely responsible for independent background checks, employment contracts, wages, and statutory compliance. SWASTIK CMD does not guarantee job placement and charges{' '}
-                <span className="font-semibold">zero fees to Agniveers</span>.
-              </p>
-            </section>
-
-            <section className="space-y-2 border-t border-[#eceae2] pt-5">
-              <h2 className="text-sm font-semibold text-[#161816]">
-                3. Prohibited Conduct & Takedown
-              </h2>
-              <p className="text-xs">
-                Impersonation, forged discharge/skill certificates (punishable under the Bharatiya Nyaya Sanhita, 2023), demanding placement fees or deposits from candidates, or posting misleading job terms will result in immediate account termination and reporting to lawful authorities.
+                SWASTIK CMD connects ex-Agniveers and registered employers and is free for ex-Agniveers. The Verification Desk checks uploaded document attachments before marking documents <span className="font-mono">Verified</span> and can reject documents or remove reported job listings. Employers remain solely responsible for employment contracts, background checks, and compliance with Indian law.
               </p>
             </section>
           </div>
@@ -219,33 +198,25 @@ export default function LegalComplianceView({
           <div className="mt-6 space-y-6 border border-[#e2e0d8] bg-white p-6 text-sm leading-relaxed text-stone-700">
             <section className="space-y-2">
               <h2 className="text-sm font-semibold text-[#161816]">
-                1. PSARA, 2005 & Indian Labour Compliance
+                1. Employer Verification & Compliance Rules
               </h2>
               <ul className="list-disc space-y-1 pl-5 text-xs">
                 <li>
-                  <span className="font-medium text-[#161816]">PSARA Licence:</span> Private security agencies hiring guards or supervisors must hold an active state licence under the Private Security Agencies (Regulation) Act, 2005 (PSARA) and keep valid registration, GSTIN, PAN, EPF, and ESIC records on file.
+                  <span className="font-medium text-[#161816]">Required platform verification files:</span> Companies must upload and pass Verification Desk checks for their Registration certificate, GST certificate, company PAN, and (for security agencies or PSARA licence holders) PSARA licence before leaving <span className="font-mono">Pending review</span>. Unverified or consent-withdrawn companies cannot view the candidate roster, request documents, or publish job posts, and existing jobs are hidden automatically when verification returns to <span className="font-mono">Pending review</span>.
                 </li>
                 <li>
-                  <span className="font-medium text-[#161816]">Zero Candidate Fees:</span> Employers and their recruiters must never charge any registration, training, uniform deposit, or placement fee from Agniveers.
-                </li>
-                <li>
-                  <span className="font-medium text-[#161816]">Statutory Benefits:</span> Job posts must accurately state monthly wages (complying with applicable Minimum Wages), duty hours, weekly offs, and EPF/ESIC coverage.
+                  <span className="font-medium text-[#161816]">Optional filings & statutory duties:</span> EPF and ESIC certificate uploads are optional in the portal unless required by law for your workforce. Valid PSARA renewal dates, Minimum Wages compliance, and zero-fee hiring remain employer legal responsibilities and are not automatically verified by the platform.
                 </li>
               </ul>
             </section>
 
             <section className="space-y-2 border-t border-[#eceae2] pt-5">
               <h2 className="text-sm font-semibold text-[#161816]">
-                2. Employer Obligations as a DPDP Data Fiduciary
+                2. Employer Data Handling Undertaking
               </h2>
               <p className="text-xs">
-                When an ex-Agniveer approves access to their masked identity or service documents, the Employer becomes an independent Data Fiduciary for that copy and legally agrees to:
+                Employers undertake to use consented candidate documents strictly to evaluate the candidate for stated openings, never charge placement or deposit fees to ex-Agniveers, and respect consent expiry or revocation.
               </p>
-              <ul className="list-disc space-y-1 pl-5 text-xs">
-                <li>Process the documents solely to evaluate the candidate for the stated job opening;</li>
-                <li>Never sell, publish, transfer to unconsented third parties, or retain records beyond the hiring evaluation or approved expiry period;</li>
-                <li>Honour candidate revocation immediately and report any personal data breach as required under Section 8(6) of the DPDP Act, 2023.</li>
-              </ul>
             </section>
           </div>
         )}
@@ -253,38 +224,21 @@ export default function LegalComplianceView({
         {activeTab === 'grievance' && (
           <div className="mt-6 space-y-6">
             <div className="border border-[#e2e0d8] bg-white p-6 text-xs leading-relaxed text-stone-700">
-              <h2 className="text-sm font-semibold text-[#161816]">
-                Grievance & Data Protection Officer (IT Rules 2021 & DPDP Act 2023)
-              </h2>
-              <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div>
-                  <dt className="text-stone-400">Designated Officer</dt>
-                  <dd className="mt-0.5 font-medium text-[#161816]">
-                    Grievance Officer — SWASTIK CMD Compliance Desk
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-stone-400">Official Email</dt>
-                  <dd className="mt-0.5 font-mono text-[#161816]">grievance@swastikcmd.in</dd>
-                </div>
-                <div>
-                  <dt className="text-stone-400">Response SLA</dt>
-                  <dd className="mt-0.5 font-medium text-[#161816]">
-                    Acknowledge in 24 hrs · Resolve within 15 days
-                  </dd>
-                </div>
-              </dl>
+              <h2 className="text-sm font-semibold text-[#161816]">Grievance Submission</h2>
+              <p className="mt-2 text-stone-600">
+                Legal entity name, registered Indian office address, named Grievance Officer, and verified direct officer email/phone will be published here once confirmed before public launch. Submitting this form records your ticket in the platform database and issues an immediate reference ID on screen.
+              </p>
             </div>
 
             <form
               onSubmit={handleGrievanceSubmit}
               className="space-y-4 border border-[#e2e0d8] bg-white p-6"
             >
-              <h3 className="text-sm font-semibold text-[#161816]">Submit a formal grievance</h3>
+              <h3 className="text-sm font-semibold text-[#161816]">Submit a grievance</h3>
               {ticketId && (
                 <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
-                  Your grievance has been logged (Reference ID:{' '}
-                  <span className="font-mono font-semibold">{ticketId}</span>). Our Grievance Officer will respond within 15 days.
+                  Grievance recorded (Reference ID:{' '}
+                  <span className="font-mono font-semibold">{ticketId}</span>). Save this reference ID for tracking.
                 </div>
               )}
               {error && (

@@ -264,6 +264,7 @@ describe('Fixes 2–6: End-to-end API behavior against isolated SQLite DB', () =
     assert.equal(me.data.profile.exitStatus, '')
     assert.equal(me.data.profile.conduct, '')
     assert.equal(me.data.profile.serviceCode, '')
+    assert.equal(me.data.profile.openToWork, false)
 
     for (const [key, val] of [
       ['identityLevel', 'Verified'],
@@ -529,6 +530,13 @@ describe('Fixes 2–6: End-to-end API behavior against isolated SQLite DB', () =
   })
 
   it('Fix 5: employers only see open_to_work + active consent candidates; hides medical/photo/DOB/bio/documents before approval', async () => {
+    // Enable openToWork (off by default on registration)
+    await api('/api/agniveer/profile', {
+      method: 'PUT',
+      cookie: agnCookie,
+      json: { openToWork: true },
+    })
+
     // 1. Before approval: verified Company A sees Karanveer, but sensitive fields & docs are redacted
     let meA = await api('/api/auth/me', { cookie: compACookie })
     assert.equal(meA.data.candidates.length, 1)

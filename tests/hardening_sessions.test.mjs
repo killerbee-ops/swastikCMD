@@ -110,6 +110,7 @@ describe('Session revocation, durations, app stage rules, rate limits, Aadhaar, 
         trade: 'Infantry',
         dateOfBirth: '10/05/2001',
         bio: 'Four years infantry discipline and access control.',
+        openToWork: true,
         agreed: true,
         opsecConfirmed: true,
       },
@@ -435,11 +436,26 @@ describe('Session revocation, durations, app stage rules, rate limits, Aadhaar, 
     assert.equal(sixthGrv.status, 429)
   })
 
-  it('5. Blocks 12-digit Aadhaar numbers in every text field (JSON and multipart)', async () => {
+  it('5. Blocks 12-digit Aadhaar numbers in every listed text field (JSON and multipart)', async () => {
+    const aadhaar = '2345 6789 0123'
+    const regAgn = await api('/api/auth/register/agniveer', {
+      method: 'POST',
+      headers: { 'X-Forwarded-For': '203.0.113.53' },
+      json: { fullName: 'Aadhaar Test 234567890123', phone: '9876500111', password: agnPassword },
+    })
+    assert.equal(regAgn.status, 400)
+
+    const regComp = await api('/api/auth/register/company', {
+      method: 'POST',
+      headers: { 'X-Forwarded-For': '203.0.113.54' },
+      json: { name: 'Co', about: `Info ${aadhaar}`, phone: '9876500112', email: 'c@x.in', password: compAPassword },
+    })
+    assert.equal(regComp.status, 400)
+
     const profRes = await api('/api/agniveer/profile', {
       method: 'PUT',
       cookie: agnCookie,
-      json: { bio: 'My UID is 2345 6789 0123 here' },
+      json: { bio: `My UID is ${aadhaar} here` },
     })
     assert.equal(profRes.status, 400)
 
@@ -450,12 +466,47 @@ describe('Session revocation, durations, app stage rules, rate limits, Aadhaar, 
     })
     assert.equal(habRes.status, 400)
 
+    const abRes = await api('/api/agniveer/abilities', {
+      method: 'POST',
+      cookie: agnCookie,
+      json: { title: 'Skill 234567890123' },
+    })
+    assert.equal(abRes.status, 400)
+
+    const compProfRes = await api('/api/company/profile', {
+      method: 'PUT',
+      cookie: compACookie,
+      json: { description: `Company info ${aadhaar}` },
+    })
+    assert.equal(compProfRes.status, 400)
+
+    const reqRes = await api('/api/requests', {
+      method: 'POST',
+      cookie: compACookie,
+      json: { personId: agnId, checklistKeys: ['discharge'], purpose: `Verify ${aadhaar}`, duration: '7 days' },
+    })
+    assert.equal(reqRes.status, 400)
+
+    const shareRes = await api('/api/share', {
+      method: 'POST',
+      cookie: agnCookie,
+      json: { companyId: compAId, documentIds: [agnDocId], purpose: `Share ${aadhaar}`, duration: '7 days' },
+    })
+    assert.equal(shareRes.status, 400)
+
     const jobRes = await api('/api/company/jobs', {
       method: 'POST',
       cookie: compACookie,
       json: { title: 'Guard 234567890123' },
     })
     assert.equal(jobRes.status, 400)
+
+    const repRes = await api('/api/jobs/role_dummy/report', {
+      method: 'POST',
+      cookie: agnCookie,
+      json: { reason: 'Fake', details: `Report ${aadhaar}` },
+    })
+    assert.equal(repRes.status, 400)
 
     const grvRes = await api('/api/grievances', {
       method: 'POST',
@@ -468,7 +519,7 @@ describe('Session revocation, durations, app stage rules, rate limits, Aadhaar, 
     const docFd = new FormData()
     docFd.append('title', 'ID Card')
     docFd.append('issuer', 'UIDAI')
-    docFd.append('idNumber', '2345 6789 0123')
+    docFd.append('idNumber', aadhaar)
     docFd.append('opsecConfirmed', 'true')
     docFd.append('maskedConfirmed', 'true')
     docFd.append('file', new Blob([TINY_PDF], { type: 'application/pdf' }), 'id.pdf')

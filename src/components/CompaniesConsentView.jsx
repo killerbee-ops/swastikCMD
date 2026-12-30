@@ -14,9 +14,12 @@ export default function CompaniesConsentView({ state, actions }) {
   const [shareDuration, setShareDuration] = useState('90 days')
   const [sharePurpose, setSharePurpose] = useState('')
 
+  const todayIso = new Date().toISOString().slice(0, 10)
   const myRequests = requests.filter((r) => r.personId === profile.id)
   const pending = myRequests.filter((r) => r.status === 'Pending')
-  const approved = myRequests.filter((r) => r.status === 'Approved')
+  const approved = myRequests.filter(
+    (r) => r.status === 'Approved' && (!r.expiresAt || r.expiresAt >= todayIso),
+  )
 
   const getCompany = (id) => companies.find((c) => c.id === id)
   const getDoc = (id) => documents.find((d) => d.id === id)
@@ -327,6 +330,10 @@ export default function CompaniesConsentView({ state, actions }) {
               </p>
             </div>
 
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-950">
+              <span className="font-semibold">What approving reveals:</span> Approving even one document reveals your selected document(s) and reference numbers <span className="font-medium">along with</span> your profile photo, date of birth, bio, medical category (if set), and verified service number (if set) to this employer until {duration === 'Until revoked' ? 'you revoke it' : `${duration} passes`}.
+            </p>
+
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setReviewReq(null)} className={btnSecondary}>
                 Cancel
@@ -397,6 +404,9 @@ export default function CompaniesConsentView({ state, actions }) {
                   <option key={d} value={d}>{d}</option>
                 ))}
               </select>
+              <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-950">
+                <span className="font-semibold">What sharing reveals:</span> Sharing even one document also reveals your profile photo, date of birth, bio, medical category (if set), and verified service number (if set) to {shareCompany.name} until expiry or revocation.
+              </p>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-stone-700">Note (optional)</label>

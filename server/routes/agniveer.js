@@ -1,5 +1,6 @@
 import express from 'express'
 import { db, logActivity, logAuditEvent } from '../db.js'
+import { archiveDeletedUserAndPurgeLive } from '../retention.js'
 import { clearSessionCookie, generateId, maskIdentifier } from '../auth.js'
 import {
   enforceTotalMultipartSize,
@@ -11,7 +12,14 @@ import {
   uploadImage,
 } from '../middleware.js'
 import { deleteStoredFile, readStoredFile, saveUploadedFile } from '../storage.js'
-import { buildWorkspaceForUser, canCompanyAccessDoc, hasActiveEmployerApproval, isCandidateVisibleToEmployers } from '../hydrate.js'
+import {
+  buildAgniveerExport,
+  buildWorkspaceForUser,
+  canCompanyAccessDoc,
+  hasActiveConsents,
+  hasActiveEmployerApproval,
+  isCandidateVisibleToEmployers,
+} from '../hydrate.js'
 
 const router = express.Router()
 
@@ -146,6 +154,9 @@ router.get('/photo/:userId', requireAuth, async (req, res) => {
       .get(req.user.id)
     if (!comp || comp.trust_tier === 'Pending review') {
       return res.status(403).json({ error: 'Employer verification pending before viewing candidate photos' })
+    }
+    if (!(await hasActiveConsents(req.user.id, 'company'))) {
+      return res.status(403).json({ error: 'Employer consent is withdrawn; restore consent to access candidate photos' })
     }
     const visible = await isCandidateVisibleToEmployers(req.params.userId)
     if (!visible) {
@@ -463,6 +474,25 @@ router.post('/consents/:id/withdraw', requireRole('agniveer', 'company'), async 
         "UPDATE consent_requests SET status = 'Revoked', responded_at = ? WHERE person_id = ? AND status = 'Approved'",
       )
       .run(now, req.user.id)
+    await db
+      .prepare(
+        "UPDATE consent_requests SET status = 'Cancelled', responded_at = ? WHERE person_id = ? AND status = 'Pending'",
+      )
+      .run(now, req.user.id)
+  } else if (req.user.role === 'company') {
+    const comp = await db.prepare('SELECT id FROM companies WHERE owner_user_id = ?').get(req.user.id)
+    if (comp) {
+      await db
+        .prepare(
+          "UPDATE consent_requests SET status = 'Revoked', responded_at = ? WHERE company_id = ? AND status = 'Approved'",
+        )
+        .run(now, comp.id)
+      await db
+        .prepare(
+          "UPDATE consent_requests SET status = 'Cancelled', responded_at = ? WHERE company_id = ? AND status = 'Pending'",
+        )
+        .run(now, comp.id)
+    }
   }
 
   await logActivity(req.user.id, req.user.email || req.user.phone || 'User', `Withdrew consent: ${row.consent_label}`, 'revoke')
@@ -470,26 +500,14 @@ router.post('/consents/:id/withdraw', requireRole('agniveer', 'company'), async 
 })
 
 router.get('/export', requireRole('agniveer'), async (req, res) => {
-  const data = await buildWorkspaceForUser(req.user)
+  const data = await buildAgniveerExport(req.user)
   res.setHeader('Content-Type', 'application/json')
   res.setHeader('Content-Disposition', `attachment; filename="swastik_cmd_${req.user.id}.json"`)
   res.send(JSON.stringify(data, null, 2))
 })
 
 router.delete('/account', requireRole('agniveer'), async (req, res) => {
-  const profile = await db
-    .prepare('SELECT photo_storage_path FROM agniveer_profiles WHERE user_id = ?')
-    .get(req.user.id)
-  if (profile?.photo_storage_path) {
-    await deleteStoredFile(profile.photo_storage_path)
-  }
-  const docs = await db.prepare('SELECT storage_path FROM documents WHERE user_id = ?').all(req.user.id)
-  for (const d of docs) {
-    if (d.storage_path) {
-      await deleteStoredFile(d.storage_path)
-    }
-  }
-  await db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id)
+  await archiveDeletedUserAndPurgeLive({ userId: req.user.id })
   clearSessionCookie(res)
   res.json({ ok: true })
 })

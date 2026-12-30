@@ -1,11 +1,14 @@
 import express from 'express'
-import { db, logActivity } from '../db.js'
+import { db, logActivity, POLICY_VERSION } from '../db.js'
 import { computeExpiryDate, generateId, isValidDuration } from '../auth.js'
 import { consumeRateLimit, getClientIp, requireAuth, requireRole } from '../middleware.js'
 import {
   buildWorkspaceForUser,
+  CONSENT_LABELS_BY_TYPE,
   fetchAuditLogForUser,
+  hasActiveConsents,
   isCandidateVisibleToEmployers,
+  REQUIRED_CONSENTS_BY_ROLE,
 } from '../hydrate.js'
 
 const router = express.Router()
@@ -21,6 +24,11 @@ router.post('/requests', requireRole('company'), async (req, res) => {
   if (company.trust_tier === 'Pending review') {
     return res.status(403).json({
       error: 'Your company compliance filings are Pending review. Wait for Verification Desk approval before requesting candidate documents.',
+    })
+  }
+  if (!(await hasActiveConsents(req.user.id, 'company'))) {
+    return res.status(403).json({
+      error: 'Employer consent is withdrawn. Restore consent before requesting candidate documents.',
     })
   }
 
@@ -270,6 +278,19 @@ router.post('/share', requireRole('agniveer'), async (req, res) => {
 router.post('/jobs/:id/apply', requireRole('agniveer'), async (req, res) => {
   const role = await db.prepare('SELECT * FROM job_posts WHERE id = ?').get(req.params.id)
   if (!role) return res.status(404).json({ error: 'Job post not found' })
+  const comp = await db
+    .prepare('SELECT name, trust_tier, owner_user_id FROM companies WHERE id = ?')
+    .get(role.company_id)
+  if (
+    !comp ||
+    comp.trust_tier === 'Pending review' ||
+    !comp.owner_user_id ||
+    !(await hasActiveConsents(comp.owner_user_id, 'company'))
+  ) {
+    return res.status(403).json({
+      error: 'This company is pending verification or has withdrawn consent and is not accepting applications.',
+    })
+  }
 
   const existing = await db
     .prepare('SELECT id FROM applications WHERE role_id = ? AND person_id = ?')
@@ -286,7 +307,6 @@ router.post('/jobs/:id/apply', requireRole('agniveer'), async (req, res) => {
     `)
     .run(generateId('app'), role.id, role.company_id, req.user.id, role.title, role.location, new Date().toISOString())
 
-  const comp = await db.prepare('SELECT name FROM companies WHERE id = ?').get(role.company_id)
   const prof = await db.prepare('SELECT full_name FROM agniveer_profiles WHERE user_id = ?').get(req.user.id)
   await logActivity(
     req.user.id,
@@ -453,6 +473,56 @@ router.post('/grievances', async (req, res) => {
     grievanceId: id,
     ...(req.user ? await buildWorkspaceForUser(req.user) : {}),
   })
+})
+
+router.post('/consents/regrant', requireRole('agniveer', 'company'), async (req, res) => {
+  const consentType = String(req.body?.consentType || '').trim()
+  const allowed = REQUIRED_CONSENTS_BY_ROLE[req.user.role] || []
+  if (!allowed.includes(consentType)) {
+    return res.status(400).json({ error: 'Invalid consent type for this portal' })
+  }
+
+  const label = CONSENT_LABELS_BY_TYPE[consentType] || consentType
+  const latest = await db
+    .prepare(
+      'SELECT accepted_at FROM consent_ledger WHERE user_id = ? AND consent_type = ? ORDER BY accepted_at DESC LIMIT 1',
+    )
+    .get(req.user.id, consentType)
+
+  let tsMs = Date.now()
+  if (latest?.accepted_at) {
+    const prevMs = new Date(latest.accepted_at).getTime()
+    if (Number.isFinite(prevMs) && tsMs <= prevMs) {
+      tsMs = prevMs + 1
+    }
+  }
+  const nowIso = new Date(tsMs).toISOString()
+  const ip =
+    req.headers?.['x-forwarded-for']?.split(',')[0]?.trim() ||
+    req.socket?.remoteAddress ||
+    'local'
+  const ua = String(req.headers?.['user-agent'] || '').slice(0, 160)
+
+  await db
+    .prepare(`
+      INSERT INTO consent_ledger (
+        id, user_id, role, consent_type, consent_label, policy_version, status, accepted_at, ip_address, user_agent
+      ) VALUES (?, ?, ?, ?, ?, ?, 'granted', ?, ?, ?)
+    `)
+    .run(
+      generateId('cns'),
+      req.user.id,
+      req.user.role,
+      consentType,
+      label,
+      POLICY_VERSION,
+      nowIso,
+      ip,
+      ua,
+    )
+
+  await logActivity(req.user.id, req.user.email || req.user.phone || 'User', `Granted consent: ${label}`, 'approve')
+  res.json(await buildWorkspaceForUser(req.user))
 })
 
 router.get('/audit-log', requireAuth, async (req, res) => {

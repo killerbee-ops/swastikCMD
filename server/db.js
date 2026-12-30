@@ -155,6 +155,7 @@ const PG_SCHEMA_SQL = `
     phone TEXT UNIQUE,
     password_hash TEXT NOT NULL,
     language TEXT NOT NULL DEFAULT 'English',
+    last_login_at TEXT,
     created_at TEXT NOT NULL
   );
 
@@ -186,7 +187,7 @@ const PG_SCHEMA_SQL = `
     languages TEXT NOT NULL DEFAULT 'Hindi, English',
     medical_category TEXT NOT NULL DEFAULT '',
     education_credit TEXT NOT NULL DEFAULT '',
-    open_to_work INTEGER NOT NULL DEFAULT 1,
+    open_to_work INTEGER NOT NULL DEFAULT 0,
     availability TEXT NOT NULL DEFAULT 'Immediate joining',
     bio TEXT NOT NULL DEFAULT '',
     identity_level TEXT NOT NULL DEFAULT 'Self-declared',
@@ -433,6 +434,43 @@ const PG_SCHEMA_SQL = `
     user_agent TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS deleted_account_retentions (
+    id TEXT PRIMARY KEY,
+    original_user_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    identifier_summary TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    deleted_at TEXT NOT NULL,
+    purge_after TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS retained_consents (
+    id TEXT PRIMARY KEY,
+    original_user_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    consent_type TEXT NOT NULL,
+    consent_label TEXT NOT NULL,
+    policy_version TEXT NOT NULL,
+    status TEXT NOT NULL,
+    accepted_at TEXT NOT NULL,
+    withdrawn_at TEXT,
+    deleted_at TEXT NOT NULL,
+    purge_after TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS retained_logs (
+    id TEXT PRIMARY KEY,
+    log_source TEXT NOT NULL,
+    original_user_id TEXT,
+    actor TEXT NOT NULL DEFAULT '',
+    actor_role TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL DEFAULT '',
+    details TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    deleted_at TEXT NOT NULL,
+    purge_after TEXT NOT NULL
+  );
 `
 
 const PG_INDEXES_AND_RLS_SQL = `
@@ -454,6 +492,9 @@ const PG_INDEXES_AND_RLS_SQL = `
   CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_audit_target ON audit_log (target_user_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log (actor_user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_deleted_ret_purge ON deleted_account_retentions (purge_after);
+  CREATE INDEX IF NOT EXISTS idx_retained_consents_purge ON retained_consents (purge_after);
+  CREATE INDEX IF NOT EXISTS idx_retained_logs_purge ON retained_logs (purge_after);
 
   ALTER TABLE users ENABLE ROW LEVEL SECURITY;
   ALTER TABLE otp_codes ENABLE ROW LEVEL SECURITY;
@@ -476,6 +517,9 @@ const PG_INDEXES_AND_RLS_SQL = `
   ALTER TABLE rate_limits ENABLE ROW LEVEL SECURITY;
   ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
   ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE deleted_account_retentions ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE retained_consents ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE retained_logs ENABLE ROW LEVEL SECURITY;
 `
 
 export async function recordConsent(userId, role, consentType, consentLabel, req = null) {
@@ -576,10 +620,14 @@ export function ensureDbReady() {
     initPromise = (async () => {
       await db.exec(PG_SCHEMA_SQL)
       if (DB_MODE === 'postgres') {
+        await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TEXT;')
         await db.exec('ALTER TABLE agniveer_profiles ADD COLUMN IF NOT EXISTS photo_storage_path TEXT;')
         await db.exec('ALTER TABLE companies ADD COLUMN IF NOT EXISTS logo_storage_path TEXT;')
         await db.exec(PG_INDEXES_AND_RLS_SQL)
       } else {
+        try {
+          await db.exec('ALTER TABLE users ADD COLUMN last_login_at TEXT;')
+        } catch {}
         try {
           await db.exec("ALTER TABLE agniveer_profiles ADD COLUMN nominee_name TEXT NOT NULL DEFAULT '';")
         } catch {}

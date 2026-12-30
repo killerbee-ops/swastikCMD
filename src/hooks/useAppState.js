@@ -29,6 +29,7 @@ const EMPTY_STATE = {
   otpEnabled: false,
   user: null,
   language: 'English',
+  consentActive: true,
   activeCompanyId: '',
   profile: null,
   documents: [],
@@ -690,8 +691,21 @@ export function useAppState() {
     (consentId) =>
       runAction(
         () => apiFetch(`/api/agniveer/consents/${consentId}/withdraw`, { method: 'POST' }),
-        'Consent withdrawn and active employer access revoked',
+        'Consent withdrawn and access revoked',
         'info',
+      ),
+    [runAction],
+  )
+
+  const regrantConsent = useCallback(
+    (consentType) =>
+      runAction(
+        () =>
+          apiFetch('/api/consents/regrant', {
+            method: 'POST',
+            body: JSON.stringify({ consentType }),
+          }),
+        'Consent granted',
       ),
     [runAction],
   )
@@ -774,6 +788,7 @@ export function useAppState() {
     deleteAccount,
     deleteCompanyAccount,
     withdrawConsent,
+    regrantConsent,
     submitGrievance,
     resolveGrievance,
   }

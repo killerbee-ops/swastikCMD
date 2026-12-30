@@ -1,4 +1,34 @@
 import { db, POLICY_VERSION } from './db.js'
+import { expireElapsedConsentRequests } from './retention.js'
+
+export const REQUIRED_CONSENTS_BY_ROLE = {
+  agniveer: ['dpdp_privacy_notice', 'opsec_and_masked_id'],
+  company: ['employer_fiduciary_dpdp', 'psara_fair_hiring'],
+}
+
+export const CONSENT_LABELS_BY_TYPE = {
+  dpdp_privacy_notice: 'DPDP Act 2023 Itemised Notice & Consent for Employment Verification',
+  opsec_and_masked_id: 'Official Secrets Act (Unclassified Service Records Only) & Masked Aadhaar Declaration',
+  employer_fiduciary_dpdp: 'DPDP Act 2023 Data Fiduciary & Purpose-Limitation Undertaking',
+  psara_fair_hiring: 'PSARA 2005, Minimum Wages, EPF/ESIC & Zero-Recruitment-Fee Undertaking',
+}
+
+export async function hasActiveConsents(userId, role) {
+  const required = REQUIRED_CONSENTS_BY_ROLE[role] || []
+  if (!userId || required.length === 0) return false
+  const rows = await db
+    .prepare(
+      'SELECT consent_type, status, accepted_at FROM consent_ledger WHERE user_id = ? ORDER BY accepted_at DESC, id DESC',
+    )
+    .all(userId)
+  const latestByType = new Map()
+  for (const r of rows) {
+    if (!latestByType.has(r.consent_type)) {
+      latestByType.set(r.consent_type, r.status)
+    }
+  }
+  return required.every((t) => latestByType.get(t) === 'granted')
+}
 
 const parseJson = (str, fallback) => {
   try {
@@ -52,7 +82,11 @@ async function fetchCompanyExtras(companyId) {
 }
 
 async function formatCompanyPublic(c) {
-  const { roles, officeImages } = await fetchCompanyExtras(c.id)
+  const [{ roles, officeImages }, ownerConsentActive] = await Promise.all([
+    fetchCompanyExtras(c.id),
+    c.owner_user_id ? hasActiveConsents(c.owner_user_id, 'company') : Promise.resolve(false),
+  ])
+  const jobsVisible = c.trust_tier !== 'Pending review' && ownerConsentActive
   return {
     id: c.id,
     name: c.name,
@@ -68,7 +102,7 @@ async function formatCompanyPublic(c) {
     description: c.description,
     employees: c.employees,
     lookingFor: parseJson(c.looking_for_json, []),
-    openRoles: roles,
+    openRoles: jobsVisible ? roles : [],
   }
 }
 
@@ -152,25 +186,18 @@ function formatAppRow(a) {
 
 export async function isCandidateVisibleToEmployers(userId) {
   const row = await db
-    .prepare(`
-      SELECT p.user_id
-      FROM agniveer_profiles p
-      WHERE p.user_id = ?
-        AND p.open_to_work = 1
-        AND EXISTS (
-          SELECT 1 FROM consent_ledger cl
-          WHERE cl.user_id = p.user_id AND cl.status = 'granted'
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM consent_ledger cl2
-          WHERE cl2.user_id = p.user_id AND cl2.status = 'withdrawn'
-        )
-    `)
+    .prepare('SELECT user_id FROM agniveer_profiles WHERE user_id = ? AND open_to_work = 1')
     .get(userId)
-  return Boolean(row)
+  if (!row) return false
+  return hasActiveConsents(userId, 'agniveer')
 }
 
 export async function hasActiveEmployerApproval(companyId, personId) {
+  if (!(await isCandidateVisibleToEmployers(personId))) return false
+  const comp = await db.prepare('SELECT owner_user_id FROM companies WHERE id = ?').get(companyId)
+  if (!comp?.owner_user_id || !(await hasActiveConsents(comp.owner_user_id, 'company'))) {
+    return false
+  }
   const reqs = await db
     .prepare('SELECT * FROM consent_requests WHERE company_id = ? AND person_id = ? AND status = ?')
     .all(companyId, personId, 'Approved')
@@ -219,10 +246,12 @@ export async function buildPublicCatalog() {
 }
 
 export async function buildWorkspaceForUser(user) {
+  await expireElapsedConsentRequests()
   const companyRows = await db.prepare('SELECT * FROM companies ORDER BY created_at DESC').all()
 
   if (user.role === 'agniveer') {
     const publicCompanies = await Promise.all(companyRows.map(formatCompanyPublic))
+    const consentActive = await hasActiveConsents(user.id, 'agniveer')
     const [p, rawDocs, rawHabits, rawAbilities, rawRequests, rawApps, activityLog, consents, grievances, auditLog] =
       await Promise.all([
         db.prepare('SELECT * FROM agniveer_profiles WHERE user_id = ?').get(user.id),
@@ -287,6 +316,7 @@ export async function buildWorkspaceForUser(user) {
       language: user.language,
       policyVersion: POLICY_VERSION,
       otpEnabled: Boolean(process.env.SWASTIK_SMS_KEY),
+      consentActive,
       profile: p
         ? {
             id: p.user_id,
@@ -343,24 +373,17 @@ export async function buildWorkspaceForUser(user) {
     )
     const companyId = ownedCompany?.id || ''
     const isVerifiedCompany = Boolean(ownedCompany && ownedCompany.trustTier !== 'Pending review')
+    const consentActive = await hasActiveConsents(user.id, 'company')
 
     const [rawReqs, rawProfiles, shortlistRows, rawApps, consents, grievances, auditLog] = await Promise.all([
       db.prepare('SELECT * FROM consent_requests WHERE company_id = ? ORDER BY created_at DESC').all(companyId),
-      isVerifiedCompany
+      isVerifiedCompany && consentActive
         ? db
             .prepare(`
               SELECT p.*, u.email, u.phone
               FROM agniveer_profiles p
               JOIN users u ON u.id = p.user_id
               WHERE p.open_to_work = 1
-                AND EXISTS (
-                  SELECT 1 FROM consent_ledger cl
-                  WHERE cl.user_id = p.user_id AND cl.status = 'granted'
-                )
-                AND NOT EXISTS (
-                  SELECT 1 FROM consent_ledger cl2
-                  WHERE cl2.user_id = p.user_id AND cl2.status = 'withdrawn'
-                )
               ORDER BY p.full_name ASC
             `)
             .all()
@@ -389,8 +412,15 @@ export async function buildWorkspaceForUser(user) {
       }
     }
 
+    const visibleProfiles = []
+    for (const p of rawProfiles) {
+      if (await isCandidateVisibleToEmployers(p.user_id)) {
+        visibleProfiles.push(p)
+      }
+    }
+
     const candidates = await Promise.all(
-      rawProfiles.map(async (p) => {
+      visibleProfiles.map(async (p) => {
         const unlockedSet = approvedMap.get(p.user_id) || new Set()
         const approved = unlockedSet.size > 0
         const [rawDocs, rawHabits, rawAbilities] = await Promise.all([
@@ -437,7 +467,7 @@ export async function buildWorkspaceForUser(user) {
           wing: p.wing,
           tenure: p.tenure,
           trade: p.trade,
-          serviceCode: p.service_code,
+          serviceCode: approved ? p.service_code : null,
           batchYear: p.batch_year,
           location: p.location,
           medicalCategory: approved ? p.medical_category : null,
@@ -464,6 +494,7 @@ export async function buildWorkspaceForUser(user) {
       user: { id: user.id, role: user.role, email: user.email, phone: user.phone },
       policyVersion: POLICY_VERSION,
       otpEnabled: Boolean(process.env.SWASTIK_SMS_KEY),
+      consentActive,
       activeCompanyId: companyId,
       company: ownedCompany,
       companies: scopedCompanies,
@@ -610,8 +641,21 @@ export async function buildAdminQueue() {
   return { agniveerDocs, companyDocs, reports, grievances }
 }
 
+export async function buildAgniveerExport(user) {
+  const ws = await buildWorkspaceForUser(user)
+  const { companies: _publicCatalog, otpEnabled: _otp, ...personalData } = ws
+  return {
+    exportedAt: new Date().toISOString(),
+    ...personalData,
+  }
+}
+
 export async function canCompanyAccessDoc(companyId, personId, docId) {
   if (!(await isCandidateVisibleToEmployers(personId))) return false
+  const comp = await db.prepare('SELECT owner_user_id FROM companies WHERE id = ?').get(companyId)
+  if (!comp?.owner_user_id || !(await hasActiveConsents(comp.owner_user_id, 'company'))) {
+    return false
+  }
   const reqs = await db
     .prepare('SELECT * FROM consent_requests WHERE company_id = ? AND person_id = ? AND status = ?')
     .all(companyId, personId, 'Approved')

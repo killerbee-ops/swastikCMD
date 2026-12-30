@@ -30,9 +30,15 @@ export default function DocumentsView({ state, actions, onNavigate }) {
   ).length
 
   const accessMap = useMemo(() => {
+    const todayIso = new Date().toISOString().slice(0, 10)
     const map = {}
     requests
-      .filter((r) => r.personId === profile.id && r.status === 'Approved')
+      .filter(
+        (r) =>
+          r.personId === profile.id &&
+          r.status === 'Approved' &&
+          (!r.expiresAt || r.expiresAt >= todayIso),
+      )
       .forEach((req) => {
         const company = companies.find((c) => c.id === req.companyId)
         if (!company) return
