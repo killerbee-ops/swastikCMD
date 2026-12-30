@@ -21,7 +21,7 @@ export const STORAGE_MODE = supabase
 
 let bucketEnsured = false
 
-async function ensurePrivateBucket() {
+export async function ensurePrivateBucket() {
   if (!supabase || bucketEnsured) return
   const { data: buckets, error } = await supabase.storage.listBuckets()
   if (!error && Array.isArray(buckets) && !buckets.some((b) => b.name === BUCKET_NAME)) {

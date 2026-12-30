@@ -7,6 +7,9 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
   const { agniveerDocs = [], companyDocs = [], reports = [], grievances = [] } = state
   const [rejectTarget, setRejectTarget] = useState(null) // { kind: 'agniveer_doc' | 'company_doc', id, title }
   const [rejectReason, setRejectReason] = useState('')
+  const [previewDoc, setPreviewDoc] = useState(null) // { title, url, isImage, fileName }
+
+  const isImageFile = (name = '') => /\.(png|jpe?g|webp|gif)$/i.test(name)
 
   const pendingAgnDocs = agniveerDocs.filter((d) => d.status === 'In review' || d.status === 'Pending').length
   const pendingCompDocs = companyDocs.filter((d) => d.status === 'Pending').length
@@ -106,6 +109,49 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
           </form>
         )}
 
+        {previewDoc && (
+          <div className="space-y-3 rounded-md border border-[#d6d3c9] bg-white p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[#161816]">{previewDoc.title}</p>
+                <p className="text-[11px] text-stone-500">{previewDoc.fileName}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewDoc.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={btnSecondary}
+                >
+                  Open in new tab
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDoc(null)}
+                  className={btnSecondary}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            {previewDoc.isImage ? (
+              <div className="max-h-[480px] overflow-auto rounded border border-[#eceae2] bg-[#f6f5f1] p-2">
+                <img
+                  src={previewDoc.url}
+                  alt={previewDoc.title}
+                  className="mx-auto max-h-[450px] rounded object-contain"
+                />
+              </div>
+            ) : (
+              <iframe
+                src={previewDoc.url}
+                title={previewDoc.title}
+                className="h-[460px] w-full rounded border border-[#eceae2]"
+              />
+            )}
+          </div>
+        )}
+
         {/* 1. Agniveer Document Confirmation Queue */}
         <section>
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-stone-500">
@@ -135,14 +181,20 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
                         {doc.hasFile && (
                           <>
                             {' · '}
-                            <a
-                              href={`/api/agniveer/documents/${doc.id}/file`}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewDoc({
+                                  title: `${doc.ownerName} — ${doc.title}`,
+                                  fileName: doc.fileName || 'uploaded_file',
+                                  url: `/api/agniveer/documents/${doc.id}/file`,
+                                  isImage: isImageFile(doc.fileName),
+                                })
+                              }
                               className="font-medium text-[#2d3a2e] underline underline-offset-4"
                             >
-                              View uploaded file
-                            </a>
+                              Preview photo / file ({doc.fileName || 'attachment'})
+                            </button>
                           </>
                         )}
                       </p>
@@ -207,14 +259,20 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
                       {doc.hasFile && (
                         <>
                           {' · '}
-                          <a
-                            href={`/api/company/compliance-docs/${doc.id}/file`}
-                            target="_blank"
-                            rel="noreferrer"
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewDoc({
+                                title: `${doc.companyName} — ${doc.title}`,
+                                fileName: doc.fileName || 'compliance_doc',
+                                url: `/api/company/compliance-docs/${doc.id}/file`,
+                                isImage: isImageFile(doc.fileName),
+                              })
+                            }
                             className="font-sans text-xs font-medium text-[#2d3a2e] underline underline-offset-4"
                           >
-                            View uploaded file
-                          </a>
+                            Preview photo / file ({doc.fileName || 'attachment'})
+                          </button>
                         </>
                       )}
                     </p>

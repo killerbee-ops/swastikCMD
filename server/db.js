@@ -580,144 +580,6 @@ async function seedIfEmpty() {
     await insertAbility.run(a[0], 'agn_vikram', a[1], a[2], a[3], a[4], a[5], a[6], daysAgoIso(10))
   }
 
-  const others = [
-    {
-      id: 'agn_rohit',
-      email: 'rohit.yadav@mail.in',
-      phone: '9839011223',
-      fullName: 'Rohit Kumar Yadav',
-      wing: 'Indian Army',
-      tenure: '6 years',
-      trade: 'Signals & Radio Operator',
-      serviceCode: 'AGN-•••• 7721',
-      batchYear: '2020–2026',
-      location: 'Lucknow, Uttar Pradesh',
-      edu: '12th + Diploma (Electronics)',
-      avail: 'Available in 15 days',
-      bio: 'Completed extended 6-year service in Corps of Signals. Experienced with VHF/UHF networks, power backups, tower diagnostics, and shift logging.',
-      docs: [
-        ['d_r1', 'discharge', 'Service & Discharge Certificate', 'Service Record', 'From Service', 'Indian Army Records', 'AGN-•••• 7721', 'Verified'],
-        ['d_r2', 'skill', 'Agniveer Skill Certificate (Signals)', 'Skill Proficiency', 'From Service', 'Ministry of Defence', 'ASC-•••• 3190', 'Verified'],
-        ['d_r3', 'gov_id', 'Aadhaar Card', 'National ID', 'Identity & Education', 'UIDAI', '•••• •••• 1184', 'Verified'],
-        ['d_r4', 'marksheet', 'Diploma in Electronics', 'Education', 'Identity & Education', 'IGNOU / NCVT', 'EDU-•••• 5502', 'Verified'],
-      ],
-      habits: [
-        ['rh_1', 'Daily comms & uptime diagnostic check', 'Discipline', 'Daily', 'Every shift'],
-        ['rh_2', 'Weekly cable & tower safety checklist', 'Safety', 'Weekly', 'Saturdays'],
-      ],
-      abilities: [
-        ['ra_1', 'VHF/UHF & fiber field troubleshooting', 'Technical', 'Expert'],
-        ['ra_2', 'DG set & UPS backup maintenance', 'Technical', 'Advanced'],
-        ['ra_3', 'Hindi & English', 'Languages', 'Advanced'],
-      ],
-    },
-    {
-      id: 'agn_kavita',
-      email: 'kavita.deshmukh@mail.in',
-      phone: '9849022334',
-      fullName: 'Kavita Deshmukh',
-      wing: 'Indian Navy',
-      tenure: '4 years',
-      trade: 'Electrical & Marine Systems',
-      serviceCode: 'NAV-•••• 2940',
-      batchYear: '2022–2026',
-      location: 'Visakhapatnam, Andhra Pradesh',
-      edu: '12th + ITI Electrical',
-      avail: 'Immediate joining',
-      bio: 'Served 4 years in Indian Navy engineering branch. Handled electrical panels, firefighting drills, shipboard safety compliance, and team scheduling.',
-      docs: [
-        ['d_k1', 'discharge', 'Service & Discharge Certificate', 'Service Record', 'From Service', 'Indian Navy Records', 'NAV-•••• 2940', 'Verified'],
-        ['d_k2', 'skill', 'Agniveer Skill Certificate (Electrical)', 'Skill Proficiency', 'From Service', 'Ministry of Defence', 'ASC-•••• 6042', 'Verified'],
-        ['d_k3', 'other_cert', 'Firefighting & First Aid Cert', 'Certificate', 'Clearance & Other Certificates', 'INS Training School', 'SFT-•••• 8810', 'Verified'],
-      ],
-      habits: [
-        ['kh_1', 'Follows lockout-tagout on every panel check', 'Safety', 'Always', 'Zero incidents'],
-        ['kh_2', '45 min morning strength & running routine', 'Fitness', 'Daily', '6x weekly'],
-      ],
-      abilities: [
-        ['ka_1', 'Industrial electrical & switchgear maint.', 'Technical', 'Expert'],
-        ['ka_2', 'Fire safety & emergency evacuation', 'Security', 'Advanced'],
-        ['ka_3', 'Marathi, Hindi & English', 'Languages', 'Expert'],
-      ],
-    },
-    {
-      id: 'agn_arjun',
-      email: 'arjun.nair@mail.in',
-      phone: '9847033445',
-      fullName: 'Arjun Nair',
-      wing: 'Indian Air Force',
-      tenure: '6 years',
-      trade: 'Airfield Ground & Safety Ops',
-      serviceCode: 'IAF-•••• 5508',
-      batchYear: '2020–2026',
-      location: 'Kochi, Kerala',
-      edu: '12th + B.Sc. Credits (Aviation Ops)',
-      avail: 'Open to relocation',
-      bio: '6 years in Air Force ground operations. Strong track record in apron discipline, marshalling, perimeter security, and incident documentation.',
-      docs: [
-        ['d_a1', 'discharge', 'Service & Discharge Certificate', 'Service Record', 'From Service', 'Air Force Record Office', 'IAF-•••• 5508', 'Verified'],
-        ['d_a2', 'skill', 'Agniveer Skill Certificate (Ground Ops)', 'Skill Proficiency', 'From Service', 'Ministry of Defence', 'ASC-•••• 1933', 'Verified'],
-        ['d_a3', 'medical_fit', 'Medical Fitness (SHAPE-1)', 'Medical Record', 'For Security Jobs', 'Air Force Hospital', 'MED-•••• 4412', 'Verified'],
-      ],
-      habits: [
-        ['ah_1', 'Zero-defect tarmac & gear inspection', 'Safety', 'Daily', 'Every rotation'],
-        ['ah_2', 'Concise shift handover briefings', 'Communication', 'Daily', ''],
-      ],
-      abilities: [
-        ['aa_1', 'Airport ramp & ground safety coordination', 'Operations', 'Expert'],
-        ['aa_2', 'Access control & CCTV command desk', 'Security', 'Advanced'],
-        ['aa_3', 'Malayalam, English & Hindi', 'Languages', 'Expert'],
-      ],
-    },
-    {
-      id: 'agn_sandeep',
-      email: 'sandeep.gill@mail.in',
-      phone: '9815044556',
-      fullName: 'Sandeep Singh Gill',
-      wing: 'Indian Army',
-      tenure: '4 years',
-      trade: 'General Duty & Physical Security',
-      serviceCode: 'AGN-•••• 8315',
-      batchYear: '2022–2026',
-      location: 'Amritsar, Punjab',
-      edu: '12th Pass (NIOS)',
-      avail: 'Immediate joining',
-      bio: '4-year infantry tenure focused on perimeter security, weapon discipline, disaster relief support, and leading small guard detachments.',
-      docs: [
-        ['d_s1', 'discharge', 'Service & Discharge Certificate', 'Service Record', 'From Service', 'Indian Army Records', 'AGN-•••• 8315', 'Verified'],
-        ['d_s2', 'skill', 'Agniveer Skill Certificate', 'Skill Proficiency', 'From Service', 'Ministry of Defence', 'ASC-•••• 7219', 'Verified'],
-        ['d_s3', 'gov_id', 'Aadhaar Card', 'National ID', 'Identity & Education', 'UIDAI', '•••• •••• 9901', 'In review'],
-      ],
-      habits: [
-        ['sh_1', 'Runs 5 km every morning at 05:00 AM', 'Fitness', 'Daily', 'Consistent'],
-        ['sh_2', 'Gate & visitor log audit before shift end', 'Discipline', 'Daily', ''],
-      ],
-      abilities: [
-        ['sa_1', 'Plant & site security supervision', 'Security', 'Expert'],
-        ['sa_2', 'First aid & crisis response', 'Operations', 'Advanced'],
-        ['sa_3', 'Punjabi, Hindi & basic English', 'Languages', 'Advanced'],
-      ],
-    },
-  ]
-
-  for (const c of others) {
-    await insertUser.run(c.id, 'agniveer', c.email, c.phone, defaultAgnPass, 'English', daysAgoIso(20))
-    await insertProfile.run(
-      c.id, c.fullName, c.wing, c.tenure, c.trade, c.serviceCode, c.batchYear,
-      'Completed tenure', 'As on certificate', c.location, '', 1, '176 cm, 72 kg',
-      'Hindi, English', 'SHAPE-1', c.edu, 1, c.avail, c.bio, 'Verified', '[]', '{}',
-    )
-    for (const d of c.docs) {
-      await insertDoc.run(d[0], c.id, d[1], d[2], d[3], d[4], d[5], d[6], d[7], '2026-09-30', null, `${d[0]}.pdf`, '', daysAgoIso(15))
-    }
-    for (const h of c.habits) {
-      await insertHabit.run(h[0], c.id, h[1], h[2], h[3], h[4], '', 1, daysAgoIso(15))
-    }
-    for (const a of c.abilities) {
-      await insertAbility.run(a[0], c.id, a[1], a[2], a[3], '', null, 1, daysAgoIso(15))
-    }
-  }
-
   const companySeeds = [
     {
       id: 'comp_bharatfreight',
@@ -741,100 +603,6 @@ async function seedIfEmpty() {
       roles: [
         ['role_bf1', 'Regional Fleet Supervisor', 4, 'Jaipur', 'Transport Nagar Hub, NH-48', '28000', '36000', ['Day', 'Night'], '8 hours', '1 a week', ['Accommodation', 'Food', 'PF', 'ESIC'], 'Permanent', 'Unarmed', 'HMV licence & clean driving record', futureDate(14), '4 or 6 years'],
         ['role_bf2', 'Heavy Vehicle Driver (Night Express)', 6, 'Gurugram', 'Bilaspur Freight Terminal', '26000', '34000', ['Night'], '8 hours', '1 a week', ['Food', 'Transport', 'PF', 'Insurance'], 'Permanent', 'Unarmed', 'Valid HMV & SHAPE-1 preferred', futureDate(20), '4 years+'],
-      ],
-    },
-    {
-      id: 'comp_skyguard',
-      ownerId: 'emp_skyguard',
-      phone: '9811090002',
-      name: 'SkyGuard Aviation Services',
-      industry: 'Airport Security & Ground Ops',
-      location: 'Delhi / Hyderabad',
-      trustTier: 'Licence checked',
-      accent: 'bg-zinc-800',
-      initials: 'SG',
-      description: 'Contracted ground safety, ramp coordination, and perimeter security operations across Tier-1 airports.',
-      employees: '2,100',
-      email: 'ops.careers@skyguard.in',
-      cin: 'U74999DL2017PTC318842',
-      gstin: '07AAECS9920M1Z8',
-      psaraNumber: 'DL/PSARA/2023/0841',
-      psaraValidUntil: futureDate(420),
-      lookingFor: ['SHAPE-1', 'Discipline Record', 'Access Control'],
-      docsStatus: { reg_cert: 'Verified', gst_cert: 'Verified', psara_lic: 'Verified', pan_company: 'Verified', epf_reg: 'Verified', esic_reg: 'Verified' },
-      roles: [
-        ['role_sg1', 'Need 10 security guards', 10, 'Chandigarh', 'Shaheed Bhagat Singh Intl. Terminal', '22000', '29000', ['Day', 'Night'], '8 hours', '1 a week', ['Food', 'Uniform', 'PF', 'ESIC'], 'Permanent', 'Unarmed', 'Min 170 cm height, SHAPE-1', futureDate(10), '4 or 6 years'],
-        ['role_sg2', 'Need 2 ramp supervisors', 2, 'Delhi', 'IGI Cargo Apron Gate 4', '32000', '42000', ['Day'], '8 hours', '1 a week', ['Transport', 'Uniform', 'PF', 'ESIC', 'Insurance'], 'Permanent', 'Unarmed', '6 yr service or Air Force preferred', futureDate(25), '6 years'],
-      ],
-    },
-    {
-      id: 'comp_deccan',
-      ownerId: 'emp_deccan',
-      phone: '9822090003',
-      name: 'Deccan Infra & EPC',
-      industry: 'Infrastructure & Construction',
-      location: 'Pune / Ahmedabad',
-      trustTier: 'Licence checked',
-      accent: 'bg-stone-700',
-      initials: 'DI',
-      description: 'Highway, metro, and industrial EPC firm hiring site safety officers, store managers, and equipment supervisors.',
-      employees: '4,800',
-      email: 'careers@deccaninfra.in',
-      cin: 'U45200MH2011PTC219034',
-      gstin: '27AABCD3012Q1Z1',
-      psaraNumber: '',
-      psaraValidUntil: '',
-      lookingFor: ['Site Safety', 'Stores Inventory', 'Field Repairs'],
-      docsStatus: { reg_cert: 'Verified', gst_cert: 'Verified', pan_company: 'Verified', epf_reg: 'Verified' },
-      roles: [
-        ['role_di1', 'Site Store & Dispatch Officer', 3, 'Pune', 'Chakan Industrial Corridor Phase II', '25000', '33000', ['Day'], '8 hours', '1 a week', ['Accommodation', 'Food', 'PF', 'ESIC'], 'Permanent', 'Unarmed', 'Basic computer / inventory logs', futureDate(18), '4 years+'],
-      ],
-    },
-    {
-      id: 'comp_kaveri',
-      ownerId: 'emp_kaveri',
-      phone: '9845090004',
-      name: 'Kaveri Telecom & Power',
-      industry: 'Telecom & Field Engineering',
-      location: 'Bengaluru / Chennai',
-      trustTier: 'Registered Employer',
-      accent: 'bg-zinc-700',
-      initials: 'KT',
-      description: 'Tower maintenance, substation security, and fiber field teams valuing Signal Corps, Navy, and Air Force trades.',
-      employees: '1,900',
-      email: 'field.hr@kaveritelecom.in',
-      cin: 'U64200KA2016PTC094218',
-      gstin: '29AABCK7741R1Z4',
-      psaraNumber: '',
-      psaraValidUntil: '',
-      lookingFor: ['Radio / Signals', 'Electrical Maint.', 'Field Ops'],
-      docsStatus: { reg_cert: 'Verified', gst_cert: 'Verified', pan_company: 'Pending' },
-      roles: [
-        ['role_kt1', 'Field Telecom Technician', 8, 'Bengaluru', 'Peenya & Whitefield zones', '27000', '38000', ['Day', 'Rotating'], '8 hours', '1 a week', ['Transport', 'PF', 'ESIC', 'Insurance'], 'Permanent', 'Unarmed', 'Signals / Electrical trade certificate', futureDate(12), '4 or 6 years'],
-      ],
-    },
-    {
-      id: 'comp_maharana',
-      ownerId: 'emp_maharana',
-      phone: '9810090005',
-      name: 'Satpura Industrial Security',
-      industry: 'Corporate & Plant Security',
-      location: 'Noida / Mumbai / Indore',
-      trustTier: 'Licence checked',
-      accent: 'bg-[#2d3a2e]',
-      initials: 'SI',
-      description: 'Plant security, fire-response, and shift-command teams for manufacturing facilities and data centres.',
-      employees: '5,200',
-      email: 'recruitment@satpurasecurity.in',
-      cin: 'U74920UP2013PTC056781',
-      gstin: '09AABCS6612N1Z9',
-      psaraNumber: 'UP/PSARA/2024/1190',
-      psaraValidUntil: futureDate(680),
-      lookingFor: ['Discharge Cert', 'Fire & First Aid', 'Shift Lead'],
-      docsStatus: { reg_cert: 'Verified', gst_cert: 'Verified', psara_lic: 'Pending', pan_company: 'Verified', epf_reg: 'Verified', esic_reg: 'Verified' },
-      roles: [
-        ['role_si1', 'Plant Shift Security Lead', 2, 'Noida', 'Sector 62 Manufacturing Park', '30000', '38000', ['Day', 'Night'], '8 hours', '1 a week', ['Accommodation', 'Food', 'Uniform', 'PF', 'ESIC'], 'Permanent', 'Unarmed', '6 yr service, SHAPE-1', futureDate(15), '6 years'],
-        ['role_si2', 'Need 5 armed guards', 5, 'Mumbai', 'Navi Mumbai Logistics Vault', '34000', '44000', ['Night'], '12 hours', '1 a week', ['Accommodation', 'Uniform', 'PF', 'Insurance'], 'Permanent', 'Armed, licence needed', 'Valid Arms Licence required', futureDate(21), '4 years+'],
       ],
     },
   ]
@@ -878,8 +646,6 @@ async function seedIfEmpty() {
     ON CONFLICT (id) DO NOTHING
   `)
   await insertReq.run('req_1', 'comp_bharatfreight', 'agn_vikram', 'company_to_user', JSON.stringify(['doc_skill', 'doc_hmv']), 'Shortlist check for Regional Fleet Supervisor (Jaipur hub).', '1 year', 'Approved', daysAgoIso(12), daysAgoIso(11), futureDate(354))
-  await insertReq.run('req_2', 'comp_skyguard', 'agn_vikram', 'company_to_user', JSON.stringify(['doc_discharge', 'doc_medical']), 'Physical & service verification for Airport Ground Safety role (IGI Delhi).', '90 days', 'Pending', hoursAgoIso(6), null, null)
-  await insertReq.run('req_3', 'comp_deccan', 'agn_vikram', 'company_to_user', JSON.stringify(['doc_aadhaar', 'doc_edu']), 'Identity and education credit check for Site Store Officer position.', '30 days', 'Pending', hoursAgoIso(19), null, null)
 
   const insertApp = db.prepare(`
     INSERT INTO applications (
@@ -889,29 +655,7 @@ async function seedIfEmpty() {
     ON CONFLICT (id) DO NOTHING
   `)
   await insertApp.run('app_1', 'role_bf1', 'comp_bharatfreight', 'agn_vikram', 'Regional Fleet Supervisor', 'Jaipur', 'Interview', daysAgoIso(12), 0, 0)
-  await insertApp.run('app_2', 'role_si2', 'comp_maharana', 'agn_vikram', 'Need 5 armed guards', 'Mumbai', 'Applied', daysAgoIso(3), 0, 0)
-  await insertApp.run('app_3', 'role_sg2', 'comp_skyguard', 'agn_arjun', 'Need 2 ramp supervisors', 'Delhi', 'Offer accepted', daysAgoIso(8), 0, 0)
 
-  await db
-    .prepare(`
-      INSERT INTO job_reports (id, role_id, company_id, role_title, reason, details, reported_by, created_at, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (id) DO NOTHING
-    `)
-    .run(
-      'rep_1',
-      'role_si2',
-      'comp_maharana',
-      'Need 5 armed guards',
-      'Wrong salary or location',
-      'Site allowance and overtime terms were not listed in base salary.',
-      'Registered Applicant',
-      daysAgoIso(2),
-      'Pending',
-    )
-
-  await logActivity('agn_vikram', 'SkyGuard Aviation Services', 'Requested Service & Discharge Certificate and Medical Fitness (SHAPE-1)', 'request')
-  await logActivity('agn_vikram', 'Deccan Infra & EPC', 'Requested Aadhaar Card and Class 10 or 12 marksheet', 'request')
   await logActivity('agn_vikram', 'Vikram Singh Rathore', 'Approved Bharat Freight Carriers access to Skill Certificate & HMV License', 'approve')
 
   await recordConsent('agn_vikram', 'agniveer', 'dpdp_privacy_notice', 'DPDP Act 2023 Itemised Notice & Consent for Employment Verification')
@@ -919,6 +663,40 @@ async function seedIfEmpty() {
   for (const c of companySeeds) {
     await recordConsent(c.ownerId, 'company', 'employer_fiduciary_dpdp', 'DPDP Act 2023 Data Fiduciary & Purpose-Limitation Undertaking')
     await recordConsent(c.ownerId, 'company', 'psara_fair_hiring', 'PSARA 2005, Minimum Wages, EPF/ESIC & Zero-Recruitment-Fee Undertaking')
+  }
+}
+
+async function cleanupExtraDummySeeds() {
+  const extraUserIds = [
+    'agn_rohit',
+    'agn_kavita',
+    'agn_arjun',
+    'agn_sandeep',
+    'emp_skyguard',
+    'emp_deccan',
+    'emp_kaveri',
+    'emp_maharana',
+  ]
+  const extraCompanyIds = ['comp_skyguard', 'comp_deccan', 'comp_kaveri', 'comp_maharana']
+
+  await db
+    .prepare("DELETE FROM consent_requests WHERE id IN ('req_2', 'req_3')")
+    .run()
+  await db
+    .prepare("DELETE FROM applications WHERE id IN ('app_2', 'app_3')")
+    .run()
+  await db
+    .prepare("DELETE FROM job_reports WHERE id = 'rep_1'")
+    .run()
+  await db
+    .prepare("DELETE FROM activity_log WHERE actor IN ('SkyGuard Aviation Services', 'Deccan Infra & EPC')")
+    .run()
+
+  for (const cid of extraCompanyIds) {
+    await db.prepare('DELETE FROM companies WHERE id = ?').run(cid)
+  }
+  for (const uid of extraUserIds) {
+    await db.prepare('DELETE FROM users WHERE id = ?').run(uid)
   }
 }
 
@@ -940,6 +718,8 @@ export function ensureDbReady() {
       }
 
       await seedIfEmpty()
+      await cleanupExtraDummySeeds()
+      await import('./storage.js').then((m) => m.ensurePrivateBucket()).catch(() => {})
 
       const consentRow = await db.prepare('SELECT COUNT(*) AS count FROM consent_ledger').get()
       if (Number(consentRow?.count || 0) === 0) {
