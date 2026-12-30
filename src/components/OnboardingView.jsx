@@ -81,6 +81,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
     industry: 'Security Services',
     logoFile: null,
     officePhotoFiles: [],
+    complianceDocFiles: {},
     docsStatus: {},
     acceptedDpdp: false,
     acceptedFairHiring: false,
@@ -198,10 +199,6 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
       }
     }
     if (s === 3) {
-      const uploadedCount = Object.values(comp.docsStatus || {}).filter(Boolean).length
-      if (uploadedCount < 2) {
-        return 'Upload at least 2 compliance documents (e.g., Registration & GST certificate)'
-      }
       if (!comp.acceptedDpdp || !comp.acceptedFairHiring || !comp.acceptedFee) {
         return 'Please accept all DPDP Act, PSARA/Fair-Hiring, and hiring fee undertakings'
       }
@@ -1215,38 +1212,59 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                 </p>
                 <h1 className="mt-1 font-mono text-xl font-medium">Company documents</h1>
                 <p className="mt-1 text-xs text-slate-500">
-                  We check these before you can see candidates.
+                  Attach PDF, PNG, JPG, or WEBP files now (or upload after sign-in). Companies remain Pending review until all required files are verified.
                 </p>
               </div>
               <div className="divide-y divide-slate-200 border-y border-slate-200">
                 {COMPANY_DOC_CHECKLIST.map((doc) => {
-                  const uploaded = comp.docsStatus[doc.key] === 'Pending'
+                  const pickedFile = comp.complianceDocFiles?.[doc.key] || null
                   return (
                     <div
                       key={doc.key}
                       className="flex items-center justify-between gap-3 py-3 text-xs"
                     >
-                      <span className="font-medium text-slate-900">{doc.title}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setComp((c) => ({
-                            ...c,
-                            docsStatus: { ...c.docsStatus, [doc.key]: 'Pending' },
-                          }))
-                        }
-                        className={uploaded ? 'font-medium text-emerald-700' : theme.secondary}
-                      >
-                        {uploaded ? (
+                      <div>
+                        <span className="font-medium text-slate-900">{doc.title}</span>
+                        {doc.required && (
+                          <span className="ml-2 text-[10px] font-medium uppercase text-slate-500">
+                            Required
+                          </span>
+                        )}
+                        {pickedFile && (
+                          <p className="mt-0.5 font-mono text-[11px] text-emerald-700">
+                            {pickedFile.name}
+                          </p>
+                        )}
+                      </div>
+                      <label className={pickedFile ? 'cursor-pointer font-medium text-emerald-700' : `cursor-pointer ${theme.secondary}`}>
+                        {pickedFile ? (
                           <span className="inline-flex items-center gap-1">
-                            <Check className="h-3.5 w-3.5" /> Uploaded
+                            <Check className="h-3.5 w-3.5" /> Attached
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1">
-                            <Upload className="h-3 w-3" /> Upload
+                            <Upload className="h-3 w-3" /> Choose file
                           </span>
                         )}
-                      </button>
+                        <input
+                          type="file"
+                          accept=".pdf,.png,.jpg,.jpeg,.webp"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0] || null
+                            if (file) {
+                              setComp((c) => ({
+                                ...c,
+                                complianceDocFiles: {
+                                  ...(c.complianceDocFiles || {}),
+                                  [doc.key]: file,
+                                },
+                              }))
+                            }
+                            e.target.value = ''
+                          }}
+                        />
+                      </label>
                     </div>
                   )
                 })}

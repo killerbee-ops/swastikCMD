@@ -178,7 +178,7 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
                       <p className="mt-0.5 text-xs text-stone-500">
                         {doc.meta} · Issuer: {doc.issuer} ·{' '}
                         <span className="font-mono">{doc.maskedNumber}</span>
-                        {doc.hasFile && (
+                        {doc.hasFile ? (
                           <>
                             {' · '}
                             <button
@@ -196,6 +196,10 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
                               Preview photo / file ({doc.fileName || 'attachment'})
                             </button>
                           </>
+                        ) : (
+                          <span className="ml-2 font-medium text-red-700">
+                            · No file uploaded (cannot verify)
+                          </span>
                         )}
                       </p>
                       {doc.rejectionReason && (
@@ -206,6 +210,7 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
                       <div className="flex shrink-0 items-center gap-2">
                         <button
                           type="button"
+                          disabled={!doc.hasFile}
                           onClick={() => actions.verifyAgniveerDoc(doc.id, 'Verified')}
                           className={btnPrimary}
                         >
@@ -256,7 +261,7 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
                     </div>
                     <p className="mt-0.5 font-mono text-[11px] text-stone-500">
                       CIN: {doc.cin || '—'} · GSTIN: {doc.gstin || '—'} · PSARA: {doc.psaraNumber || '—'}
-                      {doc.hasFile && (
+                      {doc.hasFile ? (
                         <>
                           {' · '}
                           <button
@@ -274,6 +279,10 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
                             Preview photo / file ({doc.fileName || 'attachment'})
                           </button>
                         </>
+                      ) : (
+                        <span className="ml-2 font-sans text-xs font-medium text-red-700">
+                          · No file uploaded (cannot verify)
+                        </span>
                       )}
                     </p>
                     {doc.rejectionReason && (
@@ -284,6 +293,7 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
                     <div className="flex shrink-0 items-center gap-2">
                       <button
                         type="button"
+                        disabled={!doc.hasFile}
                         onClick={() => actions.verifyCompanyDoc(doc.id, 'Verified')}
                         className={btnPrimary}
                       >

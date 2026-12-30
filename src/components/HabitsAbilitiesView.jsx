@@ -93,9 +93,6 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
       hideDob: profileForm.hideDob !== false,
       heightWeight: profileForm.heightWeight?.trim() || '',
       languages: profileForm.languages?.trim() || '',
-      exitStatus: profileForm.exitStatus?.trim() || 'Completed tenure',
-      conduct: profileForm.conduct?.trim() || 'As on certificate',
-      medicalCategory: profileForm.medicalCategory,
       educationCredit: profileForm.educationCredit.trim(),
       availability: profileForm.availability.trim(),
       openToWork: profileForm.openToWork !== false,
@@ -235,7 +232,10 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
                 <h1 className="text-xl font-semibold tracking-tight text-[#161816]">
                   {profile.fullName}
                 </h1>
-                <StatusText status="Verified" label="Service verified" />
+                <StatusText
+                  status={profile.identityLevel === 'Verified' ? 'Verified' : 'Pending'}
+                  label={profile.identityLevel || 'Self-declared'}
+                />
                 <button
                   type="button"
                   onClick={() => actions.updateProfile({ openToWork: !profile.openToWork })}
@@ -320,19 +320,19 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
           <div>
             <dt className="text-[11px] uppercase tracking-wider text-stone-400">Service No.</dt>
             <dd className="mt-0.5 font-mono text-xs font-medium text-[#161816]">
-              {profile.serviceCode}
+              {profile.serviceCode || '—'}
             </dd>
           </div>
           <div>
             <dt className="text-[11px] uppercase tracking-wider text-stone-400">Tenure / Exit</dt>
             <dd className="mt-0.5 font-mono text-xs font-medium text-[#161816]">
-              {profile.tenure} ({profile.batchYear})
+              {profile.tenure} ({profile.batchYear || '—'})
             </dd>
           </div>
           <div>
             <dt className="text-[11px] uppercase tracking-wider text-stone-400">Medical</dt>
             <dd className="mt-0.5 font-mono text-xs font-medium text-[#161816]">
-              {profile.medicalCategory}
+              {profile.medicalCategory || '—'}
             </dd>
           </div>
           <div>
@@ -355,7 +355,7 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
           </div>
         </dl>
         <p className="text-[11px] text-stone-400">
-          Conduct: {profile.conduct || 'As on certificate'} · Exit: {profile.exitStatus || 'Completed tenure'} · Do not add unit names, postings or operation details.
+          Conduct: {profile.conduct || '—'} · Exit: {profile.exitStatus || '—'} · Verified service fields are populated only by Verification Desk. Do not add unit names, postings or operation details.
         </p>
       </section>
 
@@ -1054,18 +1054,12 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-stone-700">Medical</label>
-              <select
-                value={profileForm.medicalCategory}
-                onChange={(e) =>
-                  setProfileForm((f) => ({ ...f, medicalCategory: e.target.value }))
-                }
-                className={inputCls}
-              >
-                {MEDICAL_CATEGORIES.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
+              <label className="mb-1 block text-xs font-medium text-stone-700">
+                Verification status
+              </label>
+              <div className="rounded-md border border-[#e2e0d8] bg-stone-50 px-3 py-2 text-xs text-stone-600">
+                {profile.identityLevel || 'Self-declared'} (Verification Desk only)
+              </div>
             </div>
           </div>
 

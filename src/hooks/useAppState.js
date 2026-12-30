@@ -166,7 +166,7 @@ export function useAppState() {
 
   const registerCompany = useCallback(
     async (form) => {
-      const { logoFile, officePhotoFiles, ...payload } = form || {}
+      const { logoFile, officePhotoFiles, complianceDocFiles, ...payload } = form || {}
       let data = await apiFetch('/api/auth/register/company', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -185,6 +185,19 @@ export function useAppState() {
           }
         }
         data = await apiFetch('/api/company/office-images', { method: 'POST', body: fd })
+      }
+      if (complianceDocFiles && typeof complianceDocFiles === 'object') {
+        for (const [docKey, file] of Object.entries(complianceDocFiles)) {
+          if (!(file instanceof File)) continue
+          const preparedDoc = await compressImageForUpload(file, {
+            maxDim: 1800,
+            maxBytes: 2 * 1024 * 1024,
+          })
+          const fd = new FormData()
+          fd.append('docKey', docKey)
+          fd.append('file', preparedDoc)
+          data = await apiFetch('/api/company/compliance-docs', { method: 'POST', body: fd })
+        }
       }
       applyServerPayload(data)
       notify('Company registered and submitted for verification')
@@ -395,12 +408,12 @@ export function useAppState() {
   )
 
   const createCompanyRequest = useCallback(
-    ({ personId, documentIds, purpose, duration }) =>
+    ({ personId, documentIds, checklistKeys, purpose, duration }) =>
       runAction(
         () =>
           apiFetch('/api/requests', {
             method: 'POST',
-            body: JSON.stringify({ personId, documentIds, purpose, duration }),
+            body: JSON.stringify({ personId, documentIds, checklistKeys, purpose, duration }),
           }),
         'Verification request sent',
       ),

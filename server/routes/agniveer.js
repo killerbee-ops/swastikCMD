@@ -3,12 +3,32 @@ import { db, logActivity } from '../db.js'
 import { clearSessionCookie, generateId, maskIdentifier } from '../auth.js'
 import { requireAuth, requireRole, upload, uploadImage } from '../middleware.js'
 import { deleteStoredFile, readStoredFile, saveUploadedFile } from '../storage.js'
-import { buildWorkspaceForUser, canCompanyAccessDoc } from '../hydrate.js'
+import { buildWorkspaceForUser, canCompanyAccessDoc, hasActiveEmployerApproval, isCandidateVisibleToEmployers } from '../hydrate.js'
 
 const router = express.Router()
 
+const FORBIDDEN_VERIFIED_PROFILE_FIELDS = [
+  'identityLevel',
+  'identity_level',
+  'serviceCode',
+  'service_code',
+  'medicalCategory',
+  'medical_category',
+  'exitStatus',
+  'exit_status',
+  'conduct',
+]
+
 router.put('/profile', requireRole('agniveer'), async (req, res) => {
   const b = req.body || {}
+  for (const field of FORBIDDEN_VERIFIED_PROFILE_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(b, field)) {
+      return res.status(403).json({
+        error: 'Verified service fields (identity level, service number, medical category, exit status, conduct) can only be set by Verification Desk',
+      })
+    }
+  }
+
   const current = await db.prepare('SELECT * FROM agniveer_profiles WHERE user_id = ?').get(req.user.id)
   if (!current) return res.status(404).json({ error: 'Profile not found' })
 
@@ -20,14 +40,11 @@ router.put('/profile', requireRole('agniveer'), async (req, res) => {
         tenure = ?,
         trade = ?,
         batch_year = ?,
-        exit_status = ?,
-        conduct = ?,
         location = ?,
         date_of_birth = ?,
         hide_dob = ?,
         height_weight = ?,
         languages = ?,
-        medical_category = ?,
         education_credit = ?,
         open_to_work = ?,
         availability = ?,
@@ -44,14 +61,11 @@ router.put('/profile', requireRole('agniveer'), async (req, res) => {
       b.tenure ?? current.tenure,
       b.trade ?? current.trade,
       b.batchYear ?? current.batch_year,
-      b.exitStatus ?? current.exit_status,
-      b.conduct ?? current.conduct,
       b.location ?? current.location,
       b.dateOfBirth ?? current.date_of_birth,
       b.hideDob === undefined ? current.hide_dob : b.hideDob ? 1 : 0,
       b.heightWeight ?? current.height_weight,
       b.languages ?? current.languages,
-      b.medicalCategory ?? current.medical_category,
       b.educationCredit ?? current.education_credit,
       b.openToWork === undefined ? current.open_to_work : b.openToWork ? 1 : 0,
       b.availability ?? current.availability,
@@ -117,6 +131,14 @@ router.get('/photo/:userId', requireAuth, async (req, res) => {
       .get(req.user.id)
     if (!comp || comp.trust_tier === 'Pending review') {
       return res.status(403).json({ error: 'Employer verification pending before viewing candidate photos' })
+    }
+    const visible = await isCandidateVisibleToEmployers(req.params.userId)
+    if (!visible) {
+      return res.status(403).json({ error: 'Candidate profile is not visible to employers' })
+    }
+    const approved = await hasActiveEmployerApproval(comp.id, req.params.userId)
+    if (!approved) {
+      return res.status(403).json({ error: 'Candidate photo is hidden until access is approved' })
     }
   }
   const row = await db

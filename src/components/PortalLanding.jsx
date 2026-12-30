@@ -36,7 +36,7 @@ export default function PortalLanding({
             Join as
           </p>
           <h1 className="mt-2.5 text-3xl font-semibold tracking-tight text-[#161816] sm:text-4xl">
-            Verified ex-Agniveers. Verified hiring companies.
+            Ex-Agniveer records. Compliance-checked employers.
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-stone-600">
             Ex-Agniveers completing 4 or 6 years in the Indian Army, Navy, or Air Force keep their exit documents, personal habits, and skills in one place. Registered companies use a separate console to post jobs, shortlist candidates, and request consent-based checks.
@@ -61,7 +61,7 @@ export default function PortalLanding({
               <ul className="divide-y divide-[#eceae2] border-y border-[#eceae2] text-xs text-stone-700">
                 <li className="py-2.5">Service & exit document vault (4 & 6 year tenure)</li>
                 <li className="py-2.5">Personal details, habits & service skills</li>
-                <li className="py-2.5">Verified job posts & direct applications</li>
+                <li className="py-2.5">Employer job posts & direct applications</li>
                 <li className="py-2.5">Consent-gated employer access & privacy controls</li>
               </ul>
             </div>

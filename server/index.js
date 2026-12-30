@@ -46,7 +46,7 @@ app.use((err, _req, res, _next) => {
   res.status(err?.status || 400).json({ error: err?.message || 'Request failed' })
 })
 
-if (!process.env.VERCEL) {
+if (!process.env.VERCEL && process.env.SWASTIK_NO_LISTEN !== '1') {
   if (process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR)) {
     app.use(express.static(DIST_DIR))
     app.get('/{*splat}', (_req, res) => {

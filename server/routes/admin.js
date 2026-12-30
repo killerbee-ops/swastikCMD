@@ -5,6 +5,52 @@ import { buildAdminQueue, buildWorkspaceForUser } from '../hydrate.js'
 
 const router = express.Router()
 
+export function getRequiredCompanyDocKeys(company) {
+  const keys = ['reg_cert', 'gst_cert', 'pan_company']
+  const psaraNum = String(company?.psara_number || '').trim()
+  const hasPsaraNum = Boolean(psaraNum) && !/^n\/?a$/i.test(psaraNum)
+  const isSecurityIndustry = /security|guard/i.test(String(company?.industry || ''))
+  if (hasPsaraNum || isSecurityIndustry) {
+    keys.push('psara_lic')
+  }
+  return keys
+}
+
+export async function recomputeCompanyVerification(companyId) {
+  const company = await db.prepare('SELECT * FROM companies WHERE id = ?').get(companyId)
+  if (!company) return 'Pending review'
+
+  const allDocs = await db
+    .prepare('SELECT doc_key, status, storage_path FROM company_compliance_docs WHERE company_id = ?')
+    .all(companyId)
+
+  if (allDocs.some((d) => d.status === 'Rejected')) {
+    await db.prepare('UPDATE companies SET trust_tier = ? WHERE id = ?').run('Pending review', companyId)
+    return 'Pending review'
+  }
+
+  const requiredKeys = getRequiredCompanyDocKeys(company)
+  const docByKey = new Map(allDocs.map((d) => [d.doc_key, d]))
+  const allRequiredVerifiedWithFiles = requiredKeys.every((key) => {
+    const doc = docByKey.get(key)
+    return Boolean(doc && doc.status === 'Verified' && doc.storage_path)
+  })
+
+  if (!allRequiredVerifiedWithFiles) {
+    await db.prepare('UPDATE companies SET trust_tier = ? WHERE id = ?').run('Pending review', companyId)
+    return 'Pending review'
+  }
+
+  const psaraDoc = docByKey.get('psara_lic')
+  const nextTier =
+    psaraDoc && psaraDoc.status === 'Verified' && psaraDoc.storage_path
+      ? 'Licence checked'
+      : 'Registered Employer'
+
+  await db.prepare('UPDATE companies SET trust_tier = ? WHERE id = ?').run(nextTier, companyId)
+  return nextTier
+}
+
 router.get('/queue', requireRole('admin'), async (_req, res) => {
   res.json(await buildAdminQueue())
 })
@@ -14,9 +60,13 @@ router.post('/documents/:id/verify', requireRole('admin'), async (req, res) => {
   const doc = await db.prepare('SELECT * FROM documents WHERE id = ?').get(req.params.id)
   if (!doc) return res.status(404).json({ error: 'Document not found' })
 
-  const { decision, reason } = req.body || {}
+  const { decision, reason, serviceCode, medicalCategory, exitStatus, conduct } = req.body || {}
   if (!['Verified', 'Rejected'].includes(decision)) {
     return res.status(400).json({ error: 'Decision must be Verified or Rejected' })
+  }
+
+  if (decision === 'Verified' && !doc.storage_path) {
+    return res.status(400).json({ error: 'Cannot verify a document without an uploaded file' })
   }
 
   const now = new Date().toISOString()
@@ -37,6 +87,41 @@ router.post('/documents/:id/verify', requireRole('admin'), async (req, res) => {
       doc.id,
     )
 
+  if (doc.checklist_key === 'discharge') {
+    if (decision === 'Verified') {
+      const profile = await db
+        .prepare('SELECT * FROM agniveer_profiles WHERE user_id = ?')
+        .get(doc.user_id)
+      if (profile) {
+        await db
+          .prepare(`
+            UPDATE agniveer_profiles SET
+              identity_level = 'Verified',
+              service_code = ?,
+              medical_category = ?,
+              exit_status = ?,
+              conduct = ?
+            WHERE user_id = ?
+          `)
+          .run(
+            serviceCode !== undefined ? String(serviceCode).trim() : profile.service_code,
+            medicalCategory !== undefined ? String(medicalCategory).trim() : profile.medical_category,
+            exitStatus !== undefined ? String(exitStatus).trim() : profile.exit_status,
+            conduct !== undefined ? String(conduct).trim() : profile.conduct,
+            doc.user_id,
+          )
+      }
+    } else if (decision === 'Rejected') {
+      await db
+        .prepare("UPDATE agniveer_profiles SET identity_level = 'Self-declared' WHERE user_id = ?")
+        .run(doc.user_id)
+    }
+  } else if (decision === 'Verified' && doc.checklist_key === 'medical_fit' && medicalCategory !== undefined) {
+    await db
+      .prepare('UPDATE agniveer_profiles SET medical_category = ? WHERE user_id = ?')
+      .run(String(medicalCategory).trim(), doc.user_id)
+  }
+
   await logActivity(doc.user_id, 'Verification Desk', `${decision} document: ${doc.title}`, decision === 'Verified' ? 'approve' : 'revoke')
   res.json(await buildWorkspaceForUser(req.user))
 })
@@ -49,6 +134,10 @@ router.post('/company-docs/:id/verify', requireRole('admin'), async (req, res) =
   const { decision, reason } = req.body || {}
   if (!['Verified', 'Rejected'].includes(decision)) {
     return res.status(400).json({ error: 'Decision must be Verified or Rejected' })
+  }
+
+  if (decision === 'Verified' && !doc.storage_path) {
+    return res.status(400).json({ error: 'Cannot verify a compliance document without an uploaded file' })
   }
 
   const now = new Date().toISOString()
@@ -69,20 +158,7 @@ router.post('/company-docs/:id/verify', requireRole('admin'), async (req, res) =
       doc.id,
     )
 
-  // Recompute company trust tier
-  const allDocs = await db
-    .prepare('SELECT doc_key, status FROM company_compliance_docs WHERE company_id = ?')
-    .all(doc.company_id)
-  const verifiedCount = allDocs.filter((d) => d.status === 'Verified').length
-  const psara = allDocs.find((d) => d.doc_key === 'psara_lic')
-  let nextTier = 'Registered Employer'
-  if (psara?.status === 'Verified' || verifiedCount >= 3) {
-    nextTier = 'Licence checked'
-  }
-  if (decision === 'Rejected' && doc.doc_key === 'psara_lic') {
-    nextTier = 'Pending review'
-  }
-  await db.prepare('UPDATE companies SET trust_tier = ? WHERE id = ?').run(nextTier, doc.company_id)
+  await recomputeCompanyVerification(doc.company_id)
 
   const comp = await db.prepare('SELECT name FROM companies WHERE id = ?').get(doc.company_id)
   await logActivity(null, 'Verification Desk', `${decision} ${doc.title} for ${comp?.name || 'company'}`, decision === 'Verified' ? 'approve' : 'revoke')

@@ -14,10 +14,12 @@ function isRequestActive(reqRow) {
   return reqRow.expires_at >= new Date().toISOString().slice(0, 10)
 }
 
-async function formatCompanyRow(c) {
-  const rawRoles = await db
-    .prepare('SELECT * FROM job_posts WHERE company_id = ? ORDER BY created_at DESC')
-    .all(c.id)
+async function fetchCompanyExtras(companyId) {
+  const [rawRoles, compDocs, compImages] = await Promise.all([
+    db.prepare('SELECT * FROM job_posts WHERE company_id = ? ORDER BY created_at DESC').all(companyId),
+    db.prepare('SELECT * FROM company_compliance_docs WHERE company_id = ? ORDER BY uploaded_at DESC').all(companyId),
+    db.prepare('SELECT * FROM company_images WHERE company_id = ? ORDER BY created_at DESC').all(companyId),
+  ])
 
   const roles = rawRoles.map((r) => ({
     id: r.id,
@@ -38,14 +40,40 @@ async function formatCompanyRow(c) {
     tenurePref: r.tenure_pref,
   }))
 
-  const compDocs = await db
-    .prepare('SELECT * FROM company_compliance_docs WHERE company_id = ? ORDER BY uploaded_at DESC')
-    .all(c.id)
+  const officeImages = compImages.map((img) => ({
+    id: img.id,
+    caption: img.caption || '',
+    fileName: img.file_name || '',
+    url: `/api/company/${companyId}/office-images/${img.id}`,
+    createdAt: img.created_at,
+  }))
 
-  const compImages = await db
-    .prepare('SELECT * FROM company_images WHERE company_id = ? ORDER BY created_at DESC')
-    .all(c.id)
+  return { roles, compDocs, officeImages }
+}
 
+async function formatCompanyPublic(c) {
+  const { roles, officeImages } = await fetchCompanyExtras(c.id)
+  return {
+    id: c.id,
+    name: c.name,
+    industry: c.industry,
+    location: c.location,
+    trustTier: c.trust_tier,
+    accent: c.accent,
+    initials: c.initials,
+    logoUrl: c.logo_storage_path
+      ? `/api/company/${c.id}/logo?v=${encodeURIComponent(c.logo_storage_path)}`
+      : null,
+    officeImages,
+    description: c.description,
+    employees: c.employees,
+    lookingFor: parseJson(c.looking_for_json, []),
+    openRoles: roles,
+  }
+}
+
+async function formatCompanyPrivate(c) {
+  const { roles, compDocs, officeImages } = await fetchCompanyExtras(c.id)
   const docsStatus = {}
   const complianceDocs = compDocs.map((d) => {
     docsStatus[d.doc_key] = d.status
@@ -60,14 +88,6 @@ async function formatCompanyRow(c) {
       uploadedAt: d.uploaded_at,
     }
   })
-
-  const officeImages = compImages.map((img) => ({
-    id: img.id,
-    caption: img.caption || '',
-    fileName: img.file_name || '',
-    url: `/api/company/${c.id}/office-images/${img.id}`,
-    createdAt: img.created_at,
-  }))
 
   return {
     id: c.id,
@@ -96,13 +116,16 @@ async function formatCompanyRow(c) {
   }
 }
 
-function formatRequestRow(r) {
+function formatRequestRow(r, { maskPreApprovalDocs = false } = {}) {
+  const docIds = parseJson(r.document_ids_json, [])
+  const isApproved = r.status === 'Approved'
   return {
     id: r.id,
     companyId: r.company_id,
     personId: r.person_id,
     direction: r.direction,
-    documentIds: parseJson(r.document_ids_json, []),
+    documentIds: maskPreApprovalDocs && !isApproved ? [] : docIds,
+    requestedCount: docIds.length,
     purpose: r.purpose,
     requestedDuration: r.requested_duration,
     status: r.status,
@@ -127,9 +150,36 @@ function formatAppRow(a) {
   }
 }
 
+export async function isCandidateVisibleToEmployers(userId) {
+  const row = await db
+    .prepare(`
+      SELECT p.user_id
+      FROM agniveer_profiles p
+      WHERE p.user_id = ?
+        AND p.open_to_work = 1
+        AND EXISTS (
+          SELECT 1 FROM consent_ledger cl
+          WHERE cl.user_id = p.user_id AND cl.status = 'granted'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM consent_ledger cl2
+          WHERE cl2.user_id = p.user_id AND cl2.status = 'withdrawn'
+        )
+    `)
+    .get(userId)
+  return Boolean(row)
+}
+
+export async function hasActiveEmployerApproval(companyId, personId) {
+  const reqs = await db
+    .prepare('SELECT * FROM consent_requests WHERE company_id = ? AND person_id = ? AND status = ?')
+    .all(companyId, personId, 'Approved')
+  return reqs.some((r) => isRequestActive(r) && parseJson(r.document_ids_json, []).length > 0)
+}
+
 export async function buildPublicCatalog() {
   const companyRows = await db.prepare('SELECT * FROM companies ORDER BY created_at DESC').all()
-  const companies = await Promise.all(companyRows.map(formatCompanyRow))
+  const companies = await Promise.all(companyRows.map(formatCompanyPublic))
 
   const agnRow = await db
     .prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'agniveer'")
@@ -143,9 +193,9 @@ export async function buildPublicCatalog() {
 
 export async function buildWorkspaceForUser(user) {
   const companyRows = await db.prepare('SELECT * FROM companies ORDER BY created_at DESC').all()
-  const allCompanies = await Promise.all(companyRows.map(formatCompanyRow))
 
   if (user.role === 'agniveer') {
+    const publicCompanies = await Promise.all(companyRows.map(formatCompanyPublic))
     const [p, rawDocs, rawHabits, rawAbilities, rawRequests, rawApps, activityLog, consents, grievances] =
       await Promise.all([
         db.prepare('SELECT * FROM agniveer_profiles WHERE user_id = ?').get(user.id),
@@ -244,8 +294,8 @@ export async function buildWorkspaceForUser(user) {
       documents: docs,
       habits,
       abilities,
-      companies: allCompanies,
-      requests: rawRequests.map(formatRequestRow),
+      companies: publicCompanies,
+      requests: rawRequests.map((r) => formatRequestRow(r)),
       applications: rawApps.map(formatAppRow),
       activityLog,
       consents,
@@ -254,8 +304,13 @@ export async function buildWorkspaceForUser(user) {
   }
 
   if (user.role === 'company') {
-    const ownedCompany =
-      allCompanies.find((c) => c.ownerUserId === user.id) || null
+    const ownedRow = companyRows.find((c) => c.owner_user_id === user.id) || null
+    const ownedCompany = ownedRow ? await formatCompanyPrivate(ownedRow) : null
+    const scopedCompanies = await Promise.all(
+      companyRows.map((c) =>
+        ownedRow && c.id === ownedRow.id ? formatCompanyPrivate(c) : formatCompanyPublic(c),
+      ),
+    )
     const companyId = ownedCompany?.id || ''
     const isVerifiedCompany = Boolean(ownedCompany && ownedCompany.trustTier !== 'Pending review')
 
@@ -267,6 +322,15 @@ export async function buildWorkspaceForUser(user) {
               SELECT p.*, u.email, u.phone
               FROM agniveer_profiles p
               JOIN users u ON u.id = p.user_id
+              WHERE p.open_to_work = 1
+                AND EXISTS (
+                  SELECT 1 FROM consent_ledger cl
+                  WHERE cl.user_id = p.user_id AND cl.status = 'granted'
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM consent_ledger cl2
+                  WHERE cl2.user_id = p.user_id AND cl2.status = 'withdrawn'
+                )
               ORDER BY p.full_name ASC
             `)
             .all()
@@ -285,7 +349,7 @@ export async function buildWorkspaceForUser(user) {
         .all(user.id),
     ])
 
-    const companyRequests = rawReqs.map(formatRequestRow)
+    const companyRequests = rawReqs.map((r) => formatRequestRow(r, { maskPreApprovalDocs: true }))
     const approvedMap = new Map()
     for (const r of companyRequests) {
       if (r.status === 'Approved' && (!r.expiresAt || r.expiresAt >= new Date().toISOString().slice(0, 10))) {
@@ -297,25 +361,27 @@ export async function buildWorkspaceForUser(user) {
     const candidates = await Promise.all(
       rawProfiles.map(async (p) => {
         const unlockedSet = approvedMap.get(p.user_id) || new Set()
+        const approved = unlockedSet.size > 0
         const [rawDocs, rawHabits, rawAbilities] = await Promise.all([
-          db.prepare('SELECT * FROM documents WHERE user_id = ? ORDER BY created_at DESC').all(p.user_id),
+          approved
+            ? db.prepare('SELECT * FROM documents WHERE user_id = ? ORDER BY created_at DESC').all(p.user_id)
+            : Promise.resolve([]),
           db.prepare('SELECT * FROM habits WHERE user_id = ? AND visible = 1 ORDER BY created_at DESC').all(p.user_id),
           db.prepare('SELECT * FROM abilities WHERE user_id = ? AND visible = 1 ORDER BY created_at DESC').all(p.user_id),
         ])
 
-        const docs = rawDocs.map((d) => {
-          const unlocked = unlockedSet.has(d.id)
-          return {
+        const docs = rawDocs
+          .filter((d) => unlockedSet.has(d.id))
+          .map((d) => ({
             id: d.id,
             title: d.title,
             category: d.category,
             status: d.status,
-            unlocked,
-            issuer: unlocked ? d.issuer : null,
-            maskedNumber: unlocked ? d.masked_number : null,
-            hasFile: unlocked ? Boolean(d.storage_path) : false,
-          }
-        })
+            unlocked: true,
+            issuer: d.issuer,
+            maskedNumber: d.masked_number,
+            hasFile: Boolean(d.storage_path),
+          }))
 
         const visibleHabits = rawHabits.map((h) => ({
           id: h.id,
@@ -343,16 +409,19 @@ export async function buildWorkspaceForUser(user) {
           serviceCode: p.service_code,
           batchYear: p.batch_year,
           location: p.location,
-          medicalCategory: p.medical_category,
+          medicalCategory: approved ? p.medical_category : null,
           educationCredit: p.education_credit,
           availability: p.availability,
           openToWork: Boolean(p.open_to_work),
-          dateOfBirth: p.hide_dob && unlockedSet.size === 0 ? 'Hidden until approved' : p.date_of_birth,
+          dateOfBirth: approved ? p.date_of_birth : null,
           shifts: prefs.shifts || ['Day'],
-          bio: p.bio,
-          photoUrl: p.photo_storage_path
-            ? `/api/agniveer/photo/${p.user_id}?v=${encodeURIComponent(p.photo_storage_path)}`
-            : null,
+          bio: approved ? p.bio : null,
+          photoUrl:
+            approved && p.photo_storage_path
+              ? `/api/agniveer/photo/${p.user_id}?v=${encodeURIComponent(p.photo_storage_path)}`
+              : null,
+          approved,
+          identityLevel: p.identity_level,
           documents: docs,
           habits: visibleHabits,
           abilities: visibleAbilities,
@@ -365,9 +434,9 @@ export async function buildWorkspaceForUser(user) {
       policyVersion: POLICY_VERSION,
       activeCompanyId: companyId,
       company: ownedCompany,
-      companies: allCompanies,
+      companies: scopedCompanies,
       candidates,
-      shortlists: { [companyId]: shortlistRows.map((s) => s.person_id) },
+      shortlists: { [companyId]: shortlistedIdsFrom(shortlistRows) },
       requests: companyRequests,
       applications: rawApps.map(formatAppRow),
       consents,
@@ -375,11 +444,16 @@ export async function buildWorkspaceForUser(user) {
     }
   }
 
+  const adminCompanies = await Promise.all(companyRows.map(formatCompanyPrivate))
   return {
     user: { id: user.id, role: user.role, email: user.email, phone: user.phone },
-    companies: allCompanies,
+    companies: adminCompanies,
     ...(await buildAdminQueue()),
   }
+}
+
+function shortlistedIdsFrom(rows) {
+  return rows.map((s) => s.person_id)
 }
 
 export async function buildAdminQueue() {
@@ -464,6 +538,7 @@ export async function buildAdminQueue() {
 }
 
 export async function canCompanyAccessDoc(companyId, personId, docId) {
+  if (!(await isCandidateVisibleToEmployers(personId))) return false
   const reqs = await db
     .prepare('SELECT * FROM consent_requests WHERE company_id = ? AND person_id = ? AND status = ?')
     .all(companyId, personId, 'Approved')

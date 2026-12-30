@@ -2,7 +2,7 @@ import express from 'express'
 import { db, logActivity } from '../db.js'
 import { computeExpiryDate, generateId } from '../auth.js'
 import { requireAuth, requireRole } from '../middleware.js'
-import { buildWorkspaceForUser } from '../hydrate.js'
+import { buildWorkspaceForUser, isCandidateVisibleToEmployers } from '../hydrate.js'
 
 const router = express.Router()
 
@@ -20,13 +20,41 @@ router.post('/requests', requireRole('company'), async (req, res) => {
     })
   }
 
-  const { personId, documentIds, purpose, duration } = req.body || {}
-  if (!personId || !Array.isArray(documentIds) || documentIds.length === 0) {
-    return res.status(400).json({ error: 'Candidate and at least one document are required' })
+  const { personId, documentIds, checklistKeys, purpose, duration } = req.body || {}
+  if (!personId) {
+    return res.status(400).json({ error: 'Candidate is required' })
   }
 
   const cand = await db.prepare('SELECT full_name FROM agniveer_profiles WHERE user_id = ?').get(personId)
   if (!cand) return res.status(404).json({ error: 'Candidate not found' })
+
+  if (!(await isCandidateVisibleToEmployers(personId))) {
+    return res.status(403).json({ error: 'Candidate is not open to work or has withdrawn consent' })
+  }
+
+  let resolvedIds = []
+  if (Array.isArray(documentIds) && documentIds.length > 0) {
+    const ownedDocs = await db
+      .prepare('SELECT id FROM documents WHERE user_id = ?')
+      .all(personId)
+    const ownedSet = new Set(ownedDocs.map((d) => d.id))
+    resolvedIds = documentIds.filter((id) => ownedSet.has(id))
+  } else if (Array.isArray(checklistKeys) && checklistKeys.length > 0) {
+    const candidateDocs = await db
+      .prepare('SELECT id, checklist_key FROM documents WHERE user_id = ?')
+      .all(personId)
+    const keySet = new Set(checklistKeys.map((k) => String(k).trim()).filter(Boolean))
+    resolvedIds = candidateDocs
+      .filter((d) => d.checklist_key && keySet.has(d.checklist_key))
+      .map((d) => d.id)
+    if (resolvedIds.length === 0) {
+      resolvedIds = Array.from(keySet).map((k) => `checklist:${k}`)
+    }
+  }
+
+  if (resolvedIds.length === 0) {
+    return res.status(400).json({ error: 'Select at least one document or category to request' })
+  }
 
   const reqId = generateId('req')
   await db
@@ -40,7 +68,7 @@ router.post('/requests', requireRole('company'), async (req, res) => {
       reqId,
       company.id,
       personId,
-      JSON.stringify(documentIds),
+      JSON.stringify(resolvedIds),
       String(purpose || '').trim() || 'Document verification for hiring shortlist.',
       duration || '90 days',
       new Date().toISOString(),
@@ -49,7 +77,7 @@ router.post('/requests', requireRole('company'), async (req, res) => {
   await logActivity(
     personId,
     company.name,
-    `Requested access to ${documentIds.length} document${documentIds.length === 1 ? '' : 's'} from ${cand.full_name}`,
+    `Requested access to ${resolvedIds.length} document${resolvedIds.length === 1 ? '' : 's'} from ${cand.full_name}`,
     'request',
   )
   res.status(201).json(await buildWorkspaceForUser(req.user))

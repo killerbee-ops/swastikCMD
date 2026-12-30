@@ -25,6 +25,33 @@ router.put('/profile', requireRole('company'), async (req, res) => {
   if (!company) return res.status(404).json({ error: 'Company profile not found' })
 
   const b = req.body || {}
+  const nextName = b.name !== undefined ? String(b.name).trim() : company.name
+  const nextIndustry = b.industry !== undefined ? String(b.industry).trim() : company.industry
+  const nextLocation = b.location !== undefined ? String(b.location).trim() : company.location
+  const nextEmployees = b.employees !== undefined ? String(b.employees).trim() : company.employees
+  const nextContactEmail = b.contactEmail !== undefined ? String(b.contactEmail).trim().toLowerCase() : company.contact_email
+  const nextCin = b.cin !== undefined ? String(b.cin).trim().toUpperCase() : (company.cin || '')
+  const nextGstin = b.gstin !== undefined ? String(b.gstin).trim().toUpperCase() : (company.gstin || '')
+  const nextPsaraNumber = b.psaraNumber !== undefined ? String(b.psaraNumber).trim() : (company.psara_number || '')
+  const nextPsaraValidUntil = b.psaraValidUntil !== undefined ? String(b.psaraValidUntil).trim() : (company.psara_valid_until || '')
+  const nextDescription = b.description !== undefined ? String(b.description).trim() : company.description
+
+  if (!nextName || nextName.length < 3) {
+    return res.status(400).json({ error: 'Valid registered company name is required' })
+  }
+  if (nextGstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(nextGstin)) {
+    return res.status(400).json({ error: 'Enter a valid 15-character GSTIN' })
+  }
+
+  const identityChanged =
+    nextName !== company.name ||
+    nextCin !== (company.cin || '') ||
+    nextGstin !== (company.gstin || '') ||
+    nextPsaraNumber !== (company.psara_number || '') ||
+    nextPsaraValidUntil !== (company.psara_valid_until || '')
+
+  const nextTrustTier = identityChanged ? 'Pending review' : company.trust_tier
+
   await db
     .prepare(`
       UPDATE companies SET
@@ -37,24 +64,46 @@ router.put('/profile', requireRole('company'), async (req, res) => {
         gstin = ?,
         psara_number = ?,
         psara_valid_until = ?,
-        description = ?
+        description = ?,
+        trust_tier = ?
       WHERE id = ?
     `)
     .run(
-      b.name ?? company.name,
-      b.industry ?? company.industry,
-      b.location ?? company.location,
-      b.employees ?? company.employees,
-      b.contactEmail ?? company.contact_email,
-      b.cin ?? company.cin,
-      b.gstin ?? company.gstin,
-      b.psaraNumber ?? company.psara_number,
-      b.psaraValidUntil ?? company.psara_valid_until,
-      b.description ?? company.description,
+      nextName,
+      nextIndustry,
+      nextLocation,
+      nextEmployees,
+      nextContactEmail,
+      nextCin,
+      nextGstin,
+      nextPsaraNumber,
+      nextPsaraValidUntil,
+      nextDescription,
+      nextTrustTier,
       company.id,
     )
 
-  await logActivity(req.user.id, b.name ?? company.name, 'Updated company profile & compliance identifiers', 'profile')
+  if (identityChanged) {
+    await db
+      .prepare(`
+        UPDATE company_compliance_docs SET
+          status = 'Pending',
+          rejection_reason = '',
+          verified_by = NULL,
+          verified_at = NULL
+        WHERE company_id = ?
+      `)
+      .run(company.id)
+  }
+
+  await logActivity(
+    req.user.id,
+    nextName,
+    identityChanged
+      ? 'Updated company identity/licence identifiers — verification reset to Pending review'
+      : 'Updated company profile details',
+    'profile',
+  )
   res.json(await buildWorkspaceForUser(req.user))
 })
 
@@ -178,16 +227,19 @@ router.post('/compliance-docs', requireRole('company'), upload.single('file'), a
   if (!docKey || !COMPANY_DOC_TITLES[docKey]) {
     return res.status(400).json({ error: 'Valid compliance document key is required' })
   }
+  if (!req.file) {
+    return res.status(400).json({ error: 'Please attach a document file (PDF, PNG, JPG, WEBP)' })
+  }
 
   const now = new Date().toISOString()
   const existing = await db
     .prepare('SELECT * FROM company_compliance_docs WHERE company_id = ? AND doc_key = ?')
     .get(company.id, docKey)
 
-  const newStoragePath = req.file ? await saveUploadedFile(req.file) : null
+  const newStoragePath = await saveUploadedFile(req.file)
 
   if (existing) {
-    if (existing.storage_path && newStoragePath) {
+    if (existing.storage_path) {
       await deleteStoredFile(existing.storage_path)
     }
     await db
@@ -195,6 +247,8 @@ router.post('/compliance-docs', requireRole('company'), upload.single('file'), a
         UPDATE company_compliance_docs SET
           status = 'Pending',
           rejection_reason = '',
+          verified_by = NULL,
+          verified_at = NULL,
           file_name = ?,
           storage_path = ?,
           mime_type = ?,
@@ -203,10 +257,10 @@ router.post('/compliance-docs', requireRole('company'), upload.single('file'), a
         WHERE id = ?
       `)
       .run(
-        req.file?.originalname || req.body?.fileName || existing.file_name || `${docKey}.pdf`,
-        newStoragePath || existing.storage_path,
-        req.file?.mimetype || existing.mime_type,
-        req.file?.size || existing.file_size || 0,
+        req.file.originalname || `${docKey}.pdf`,
+        newStoragePath,
+        req.file.mimetype || 'application/pdf',
+        req.file.size || 0,
         now,
         existing.id,
       )
@@ -222,13 +276,16 @@ router.post('/compliance-docs', requireRole('company'), upload.single('file'), a
         company.id,
         docKey,
         COMPANY_DOC_TITLES[docKey],
-        req.file?.originalname || req.body?.fileName || `${docKey}.pdf`,
+        req.file.originalname || `${docKey}.pdf`,
         newStoragePath,
-        req.file?.mimetype || null,
-        req.file?.size || 0,
+        req.file.mimetype || 'application/pdf',
+        req.file.size || 0,
         now,
       )
   }
+
+  // Re-upload or new compliance upload resets company status to Pending review until verified
+  await db.prepare('UPDATE companies SET trust_tier = ? WHERE id = ?').run('Pending review', company.id)
 
   await logActivity(req.user.id, company.name, `Uploaded ${COMPANY_DOC_TITLES[docKey]} for verification`, 'upload')
   res.status(201).json(await buildWorkspaceForUser(req.user))

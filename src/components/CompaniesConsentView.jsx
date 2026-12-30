@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Modal, StatusText, btnPrimary, btnSecondary, inputCls } from './UI'
-import { ACCESS_DURATIONS, formatDate, formatRelativeTime } from '../utils/helpers'
+import { ACCESS_DURATIONS, STANDARD_DOC_CHECKLIST, formatDate, formatRelativeTime } from '../utils/helpers'
 
 export default function CompaniesConsentView({ state, actions }) {
   const { companies, requests, documents, profile, activityLog } = state
@@ -20,6 +20,13 @@ export default function CompaniesConsentView({ state, actions }) {
 
   const getCompany = (id) => companies.find((c) => c.id === id)
   const getDoc = (id) => documents.find((d) => d.id === id)
+  const getDocLabel = (id) => {
+    if (String(id).startsWith('checklist:')) {
+      const key = id.slice('checklist:'.length)
+      return STANDARD_DOC_CHECKLIST.find((d) => d.key === key)?.title || 'Requested document'
+    }
+    return getDoc(id)?.title || 'Document'
+  }
   const connectedCompanyIds = new Set(approved.map((r) => r.companyId))
 
   const toggleDoc = (setter, docId) => {
@@ -66,7 +73,7 @@ export default function CompaniesConsentView({ state, actions }) {
                     <p className="mt-1.5 text-xs text-stone-500">
                       Requesting:{' '}
                       <span className="font-medium text-[#161816]">
-                        {req.documentIds.map((id) => getDoc(id)?.title || 'Document').join(', ')}
+                        {req.documentIds.map((id) => getDocLabel(id)).join(', ')}
                       </span>
                     </p>
                   </div>
@@ -82,7 +89,10 @@ export default function CompaniesConsentView({ state, actions }) {
                       type="button"
                       onClick={() => {
                         setReviewReq(req)
-                        setSelectedDocs([...req.documentIds])
+                        const directDocs = req.documentIds.filter((id) => Boolean(getDoc(id)))
+                        setSelectedDocs(
+                          directDocs.length > 0 ? directDocs : documents.slice(0, 2).map((d) => d.id),
+                        )
                         setDuration(req.requestedDuration || '90 days')
                       }}
                       className={btnPrimary}
@@ -270,19 +280,24 @@ export default function CompaniesConsentView({ state, actions }) {
         {reviewReq && (
           <div className="space-y-4">
             <div className="divide-y divide-[#eceae2] border-y border-[#e2e0d8]">
-              {reviewReq.documentIds.map((docId) => {
-                const doc = getDoc(docId)
-                if (!doc) return null
-                return (
+              {documents.length === 0 ? (
+                <p className="py-4 text-xs text-stone-500">
+                  No documents uploaded in your vault yet. Upload documents first before approving.
+                </p>
+              ) : (
+                (reviewReq.documentIds.some((id) => Boolean(getDoc(id)))
+                  ? reviewReq.documentIds.map((id) => getDoc(id)).filter(Boolean)
+                  : documents
+                ).map((doc) => (
                   <label
-                    key={docId}
+                    key={doc.id}
                     className="flex cursor-pointer items-center justify-between gap-3 py-3 text-sm"
                   >
                     <span className="flex items-center gap-3">
                       <input
                         type="checkbox"
-                        checked={selectedDocs.includes(docId)}
-                        onChange={() => toggleDoc(setSelectedDocs, docId)}
+                        checked={selectedDocs.includes(doc.id)}
+                        onChange={() => toggleDoc(setSelectedDocs, doc.id)}
                         className="h-4 w-4 rounded border-stone-300 accent-[#2d3a2e]"
                       />
                       <span>
@@ -292,8 +307,8 @@ export default function CompaniesConsentView({ state, actions }) {
                     </span>
                     <StatusText status={doc.status} />
                   </label>
-                )
-              })}
+                ))
+              )}
             </div>
 
             <div>

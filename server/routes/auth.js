@@ -375,14 +375,14 @@ router.post('/register/agniveer', async (req, res) => {
     willingToRelocate: Boolean(body.willingToRelocate),
   }
 
-  const serviceTail = String(Math.floor(1000 + Math.random() * 9000))
   await db
     .prepare(`
       INSERT INTO agniveer_profiles (
         user_id, full_name, wing, tenure, trade, service_code, batch_year,
-        location, date_of_birth, height_weight, languages, open_to_work,
-        availability, bio, training_json, job_preferences_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        exit_status, conduct, location, date_of_birth, height_weight, languages,
+        medical_category, open_to_work, availability, bio, identity_level,
+        training_json, job_preferences_json
+      ) VALUES (?, ?, ?, ?, ?, '', ?, '', '', ?, ?, ?, ?, '', ?, ?, ?, 'Self-declared', ?, ?)
     `)
     .run(
       userId,
@@ -390,7 +390,6 @@ router.post('/register/agniveer', async (req, res) => {
       body.wing || 'Indian Army',
       body.tenure || '4 years',
       trade,
-      `AGN-•••• ${serviceTail}`,
       body.tenure === '6 years' ? '2020–2026' : '2022–2026',
       location,
       dateOfBirth,
@@ -563,16 +562,8 @@ router.post('/register/company', async (req, res) => {
       now,
     )
 
-  const docsStatus = body.docsStatus && typeof body.docsStatus === 'object' ? body.docsStatus : {}
-  for (const [docKey, status] of Object.entries(docsStatus)) {
-    if (!status) continue
-    await db
-      .prepare(`
-        INSERT INTO company_compliance_docs (id, company_id, doc_key, title, status, uploaded_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `)
-      .run(generateId('cdoc'), companyId, docKey, COMPANY_DOC_TITLES[docKey] || docKey, 'Pending', now)
-  }
+  // Compliance documents require real file uploads via POST /api/company/compliance-docs;
+  // do not insert empty fileless compliance_docs rows at registration.
 
   await recordConsent(
     userId,
