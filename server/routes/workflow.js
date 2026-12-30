@@ -14,6 +14,11 @@ async function getOwnedCompany(userId) {
 router.post('/requests', requireRole('company'), async (req, res) => {
   const company = await getOwnedCompany(req.user.id)
   if (!company) return res.status(404).json({ error: 'Company not found' })
+  if (company.trust_tier === 'Pending review') {
+    return res.status(403).json({
+      error: 'Your company compliance filings are Pending review. Wait for Verification Desk approval before requesting candidate documents.',
+    })
+  }
 
   const { personId, documentIds, purpose, duration } = req.body || {}
   if (!personId || !Array.isArray(documentIds) || documentIds.length === 0) {

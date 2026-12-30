@@ -225,6 +225,11 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
       {/* TAB 1: EX-AGNIVEER ROSTER */}
       {companyTab === 'roster' && (
         <div className="space-y-4">
+          {activeCompany.trustTier === 'Pending review' && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
+              <span className="font-semibold">Verification Pending:</span> Your company compliance filings are awaiting Verification Desk approval. Candidate profiles and document requests are locked until your company is verified. You can upload compliance docs and office photos in <span className="font-medium">Company & Posts</span>.
+            </div>
+          )}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-md border border-slate-300 bg-white p-0.5 text-xs">

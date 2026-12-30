@@ -1,8 +1,44 @@
 import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const SESSION_SECRET =
-  process.env.SWASTIK_SESSION_SECRET ||
-  crypto.createHash('sha256').update('swastik-cmd-local-secret-v1').digest('hex')
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+function resolveSessionSecret() {
+  if (process.env.SWASTIK_SESSION_SECRET && process.env.SWASTIK_SESSION_SECRET.length >= 16) {
+    return process.env.SWASTIK_SESSION_SECRET
+  }
+  const serverAnchor =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.POSTGRES_URL ||
+    process.env.POSTGRES_URL_NON_POOLING ||
+    process.env.DATABASE_URL ||
+    ''
+  if (serverAnchor) {
+    return crypto
+      .createHmac('sha256', 'swastik-cmd-derived-session-key')
+      .update(serverAnchor)
+      .digest('hex')
+  }
+  const localSecretDir = process.env.VERCEL ? '/tmp/swastik-data' : path.join(__dirname, 'data')
+  const localSecretFile = path.join(localSecretDir, '.session_secret')
+  try {
+    fs.mkdirSync(localSecretDir, { recursive: true })
+    if (fs.existsSync(localSecretFile)) {
+      const existing = fs.readFileSync(localSecretFile, 'utf8').trim()
+      if (existing.length >= 32) return existing
+    }
+    const generated = crypto.randomBytes(32).toString('hex')
+    fs.writeFileSync(localSecretFile, generated, { mode: 0o600 })
+    return generated
+  } catch {
+    return crypto.randomBytes(32).toString('hex')
+  }
+}
+
+const SESSION_SECRET = resolveSessionSecret()
 
 export const SESSION_COOKIE = 'swastik_session'
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7 // 7 days
@@ -70,7 +106,7 @@ export function parseCookies(req) {
 }
 
 export function setSessionCookie(res, token) {
-  const isProd = process.env.NODE_ENV === 'production'
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL)
   const parts = [
     `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
     'Path=/',
@@ -83,10 +119,16 @@ export function setSessionCookie(res, token) {
 }
 
 export function clearSessionCookie(res) {
-  res.setHeader(
-    'Set-Cookie',
-    `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
-  )
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL)
+  const parts = [
+    `${SESSION_COOKIE}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+  ]
+  if (isProd) parts.push('Secure')
+  res.setHeader('Set-Cookie', parts.join('; '))
 }
 
 export function maskIdentifier(value = '') {

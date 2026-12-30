@@ -41,6 +41,71 @@ export const uploadImage = multer({
   },
 })
 
+export function securityHeaders(_req, res, next) {
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('X-Frame-Options', 'DENY')
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+  )
+  next()
+}
+
+export function enforceSameOrigin(req, res, next) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next()
+  const origin = req.headers?.origin
+  if (!origin) return next()
+  const host = req.headers?.['x-forwarded-host'] || req.headers?.host
+  if (!host) return next()
+  try {
+    const parsed = new URL(origin)
+    if (parsed.host === host) return next()
+    // Allow local Vite proxy (5173 -> 3001)
+    if (
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') &&
+      (host.startsWith('localhost:') || host.startsWith('127.0.0.1:'))
+    ) {
+      return next()
+    }
+  } catch {}
+  return res.status(403).json({ error: 'Cross-origin request blocked' })
+}
+
+export function getClientIp(req) {
+  return (
+    req.headers?.['x-forwarded-for']?.split(',')[0]?.trim() ||
+    req.socket?.remoteAddress ||
+    'unknown'
+  )
+}
+
+export async function consumeRateLimit(bucketKey, maxAttempts, windowMs) {
+  const now = Date.now()
+  const row = await db.prepare('SELECT count, reset_at FROM rate_limits WHERE bucket_key = ?').get(bucketKey)
+  if (!row || Number(row.reset_at) <= now) {
+    await db
+      .prepare(`
+        INSERT INTO rate_limits (bucket_key, count, reset_at)
+        VALUES (?, 1, ?)
+        ON CONFLICT (bucket_key) DO UPDATE SET count = 1, reset_at = EXCLUDED.reset_at
+      `)
+      .run(bucketKey, now + windowMs)
+    return { allowed: true, remaining: maxAttempts - 1 }
+  }
+  const nextCount = Number(row.count) + 1
+  if (nextCount > maxAttempts) {
+    return { allowed: false, retryAfterSec: Math.ceil((Number(row.reset_at) - now) / 1000) }
+  }
+  await db.prepare('UPDATE rate_limits SET count = ? WHERE bucket_key = ?').run(nextCount, bucketKey)
+  return { allowed: true, remaining: maxAttempts - nextCount }
+}
+
+export async function resetRateLimit(bucketKey) {
+  await db.prepare('DELETE FROM rate_limits WHERE bucket_key = ?').run(bucketKey)
+}
+
 export async function attachUser(req, _res, next) {
   const cookies = parseCookies(req)
   const token = cookies[SESSION_COOKIE]

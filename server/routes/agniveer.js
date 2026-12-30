@@ -111,6 +111,14 @@ router.get('/photo/:userId', requireAuth, async (req, res) => {
   if (req.user.role === 'agniveer' && req.user.id !== req.params.userId) {
     return res.status(403).json({ error: 'Access denied' })
   }
+  if (req.user.role === 'company') {
+    const comp = await db
+      .prepare('SELECT id, trust_tier FROM companies WHERE owner_user_id = ?')
+      .get(req.user.id)
+    if (!comp || comp.trust_tier === 'Pending review') {
+      return res.status(403).json({ error: 'Employer verification pending before viewing candidate photos' })
+    }
+  }
   const row = await db
     .prepare('SELECT photo_storage_path FROM agniveer_profiles WHERE user_id = ?')
     .get(req.params.userId)

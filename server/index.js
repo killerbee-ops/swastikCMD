@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import express from 'express'
 import { DB_MODE, ensureDbReady } from './db.js'
 import { STORAGE_MODE } from './storage.js'
-import { attachUser } from './middleware.js'
+import { attachUser, enforceSameOrigin, securityHeaders } from './middleware.js'
 import authRoutes from './routes/auth.js'
 import agniveerRoutes from './routes/agniveer.js'
 import companyRoutes from './routes/company.js'
@@ -18,7 +18,10 @@ const DIST_DIR = path.join(ROOT_DIR, 'dist')
 const app = express()
 const PORT = Number(process.env.PORT) || 3001
 
+app.disable('x-powered-by')
+app.use(securityHeaders)
 app.use(express.json({ limit: '2mb' }))
+app.use('/api', enforceSameOrigin)
 
 app.use(async (_req, _res, next) => {
   await ensureDbReady()

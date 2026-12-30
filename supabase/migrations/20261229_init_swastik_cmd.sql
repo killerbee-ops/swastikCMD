@@ -257,6 +257,12 @@ CREATE TABLE IF NOT EXISTS file_blobs (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket_key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 0,
+  reset_at BIGINT NOT NULL
+);
+
 -- Indexes for query performance
 CREATE INDEX IF NOT EXISTS idx_otp_lookup ON otp_codes (identifier, role, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_documents_user ON documents (user_id, created_at DESC);
@@ -293,3 +299,4 @@ ALTER TABLE activity_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE consent_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE grievances ENABLE ROW LEVEL SECURITY;
 ALTER TABLE file_blobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE rate_limits ENABLE ROW LEVEL SECURITY;

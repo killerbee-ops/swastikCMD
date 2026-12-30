@@ -255,19 +255,22 @@ export async function buildWorkspaceForUser(user) {
 
   if (user.role === 'company') {
     const ownedCompany =
-      allCompanies.find((c) => c.ownerUserId === user.id) || allCompanies[0] || null
+      allCompanies.find((c) => c.ownerUserId === user.id) || null
     const companyId = ownedCompany?.id || ''
+    const isVerifiedCompany = Boolean(ownedCompany && ownedCompany.trustTier !== 'Pending review')
 
     const [rawReqs, rawProfiles, shortlistRows, rawApps, consents, grievances] = await Promise.all([
       db.prepare('SELECT * FROM consent_requests WHERE company_id = ? ORDER BY created_at DESC').all(companyId),
-      db
-        .prepare(`
-          SELECT p.*, u.email, u.phone
-          FROM agniveer_profiles p
-          JOIN users u ON u.id = p.user_id
-          ORDER BY p.full_name ASC
-        `)
-        .all(),
+      isVerifiedCompany
+        ? db
+            .prepare(`
+              SELECT p.*, u.email, u.phone
+              FROM agniveer_profiles p
+              JOIN users u ON u.id = p.user_id
+              ORDER BY p.full_name ASC
+            `)
+            .all()
+        : Promise.resolve([]),
       db.prepare('SELECT person_id FROM shortlists WHERE company_id = ?').all(companyId),
       db.prepare('SELECT * FROM applications WHERE company_id = ? ORDER BY applied_at DESC').all(companyId),
       db

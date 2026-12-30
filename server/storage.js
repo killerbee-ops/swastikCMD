@@ -40,8 +40,39 @@ function buildStorageKey(file) {
   return `${generateId('file')}${safeExt}`
 }
 
+function assertValidFileSignature(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 4) {
+    const err = new Error('Uploaded file is empty or corrupted')
+    err.status = 400
+    throw err
+  }
+  const isPdf = buffer.slice(0, 5).toString('ascii') === '%PDF-'
+  const isPng =
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  const isJpg = buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff
+  const isWebp =
+    buffer.length >= 12 &&
+    buffer.slice(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.slice(8, 12).toString('ascii') === 'WEBP'
+
+  if (!isPdf && !isPng && !isJpg && !isWebp) {
+    const err = new Error('File contents do not match a valid PDF, PNG, JPG, or WEBP file')
+    err.status = 400
+    throw err
+  }
+}
+
 export async function saveUploadedFile(file) {
   if (!file || !file.buffer) return null
+  assertValidFileSignature(file.buffer)
   const storagePath = buildStorageKey(file)
   const mimeType = file.mimetype || 'application/octet-stream'
 

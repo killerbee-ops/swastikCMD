@@ -10,6 +10,7 @@ import {
   verifyPassword,
 } from '../auth.js'
 import { buildPublicCatalog, buildWorkspaceForUser } from '../hydrate.js'
+import { consumeRateLimit, getClientIp, resetRateLimit } from '../middleware.js'
 
 const router = express.Router()
 
@@ -174,11 +175,27 @@ router.post('/login', async (req, res) => {
     return res.status(400).json({ error: 'Password must be at least 8 characters' })
   }
 
+  const clientIp = getClientIp(req)
+  const cleanId = normalizeIdentifier(identifier)
+  const ipQuota = await consumeRateLimit(`login-ip:${clientIp}`, 40, 15 * 60 * 1000)
+  if (!ipQuota.allowed) {
+    return res.status(429).json({
+      error: `Too many login attempts from this network. Try again in ${ipQuota.retryAfterSec}s.`,
+    })
+  }
+  const accountQuota = await consumeRateLimit(`login:${clientIp}:${cleanId}`, 10, 15 * 60 * 1000)
+  if (!accountQuota.allowed) {
+    return res.status(429).json({
+      error: `Too many failed attempts for this account. Try again in ${accountQuota.retryAfterSec}s.`,
+    })
+  }
+
   const user = await findUserByIdentifier(identifier, portal || null)
   if (!user || !verifyPassword(password, user.password_hash)) {
     return res.status(401).json({ error: 'Invalid credentials for this portal' })
   }
 
+  await resetRateLimit(`login:${clientIp}:${cleanId}`)
   const token = signSessionToken({ userId: user.id, role: user.role })
   setSessionCookie(res, token)
   return res.json({ authenticated: true, ...(await buildWorkspaceForUser(user)) })
@@ -193,6 +210,23 @@ router.post('/otp/request', async (req, res) => {
     return res.status(400).json({ error: 'Enter a valid 10-digit Indian mobile number or email address' })
   }
 
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL)
+  const hasGateway = Boolean(process.env.SWASTIK_SMS_KEY)
+  if (isProd && !hasGateway) {
+    return res.status(503).json({
+      error: 'SMS/Email OTP gateway is not configured on this deployment yet. Please sign in using your password.',
+    })
+  }
+
+  const clientIp = getClientIp(req)
+  const cleanId = normalizeIdentifier(identifier)
+  const otpReqQuota = await consumeRateLimit(`otp-req:${clientIp}:${cleanId}`, 5, 15 * 60 * 1000)
+  if (!otpReqQuota.allowed) {
+    return res.status(429).json({
+      error: `Too many OTP requests. Try again in ${otpReqQuota.retryAfterSec}s.`,
+    })
+  }
+
   const user = await findUserByIdentifier(identifier, portal || null)
   if (!user) {
     return res.status(404).json({ error: 'No registered account found for this mobile or email' })
@@ -200,7 +234,6 @@ router.post('/otp/request', async (req, res) => {
 
   const code = String(crypto.randomInt(100000, 999999))
   const expiresAt = Date.now() + 10 * 60 * 1000
-  const cleanId = normalizeIdentifier(identifier)
 
   await db
     .prepare(
@@ -210,8 +243,6 @@ router.post('/otp/request', async (req, res) => {
 
   console.log(`[OTP] ${user.role} (${cleanId}) -> ${code}`)
 
-  // Include otpPreview only when an external SMS/email gateway is not configured
-  const hasGateway = Boolean(process.env.SWASTIK_SMS_KEY)
   return res.json({
     sent: true,
     expiresInMinutes: 10,
@@ -231,12 +262,20 @@ router.post('/otp/verify', async (req, res) => {
     return res.status(400).json({ error: 'Enter the 6-digit OTP code' })
   }
 
+  const clientIp = getClientIp(req)
+  const cleanId = normalizeIdentifier(identifier)
+  const otpVerifyQuota = await consumeRateLimit(`otp-ver:${clientIp}:${cleanId}`, 10, 15 * 60 * 1000)
+  if (!otpVerifyQuota.allowed) {
+    return res.status(429).json({
+      error: `Too many OTP verification attempts. Try again in ${otpVerifyQuota.retryAfterSec}s.`,
+    })
+  }
+
   const user = await findUserByIdentifier(identifier, portal || null)
   if (!user) {
     return res.status(404).json({ error: 'Account not found' })
   }
 
-  const cleanId = normalizeIdentifier(identifier)
   const otpRow = await db
     .prepare(
       'SELECT * FROM otp_codes WHERE identifier = ? AND role = ? AND used = 0 ORDER BY created_at DESC LIMIT 1',
@@ -256,6 +295,7 @@ router.post('/otp/verify', async (req, res) => {
   }
 
   await db.prepare('UPDATE otp_codes SET used = 1 WHERE id = ?').run(otpRow.id)
+  await resetRateLimit(`otp-ver:${clientIp}:${cleanId}`)
   const token = signSessionToken({ userId: user.id, role: user.role })
   setSessionCookie(res, token)
   return res.json({ authenticated: true, ...(await buildWorkspaceForUser(user)) })

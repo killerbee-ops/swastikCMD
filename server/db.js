@@ -365,6 +365,12 @@ const PG_SCHEMA_SQL = `
     data ${DB_MODE === 'postgres' ? 'BYTEA' : 'BLOB'} NOT NULL,
     created_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS rate_limits (
+    bucket_key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL DEFAULT 0,
+    reset_at BIGINT NOT NULL
+  );
 `
 
 const PG_INDEXES_AND_RLS_SQL = `
@@ -402,6 +408,7 @@ const PG_INDEXES_AND_RLS_SQL = `
   ALTER TABLE consent_ledger ENABLE ROW LEVEL SECURITY;
   ALTER TABLE grievances ENABLE ROW LEVEL SECURITY;
   ALTER TABLE file_blobs ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE rate_limits ENABLE ROW LEVEL SECURITY;
 `
 
 export async function recordConsent(userId, role, consentType, consentLabel, req = null) {
@@ -742,6 +749,11 @@ export function ensureDbReady() {
 
       await seedIfEmpty()
       await cleanupExtraDummySeeds()
+      if (process.env.SWASTIK_ADMIN_PASSWORD && process.env.SWASTIK_ADMIN_PASSWORD.length >= 8) {
+        await db
+          .prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+          .run(hashPassword(process.env.SWASTIK_ADMIN_PASSWORD), 'admin_root')
+      }
       await import('./storage.js').then((m) => m.ensurePrivateBucket()).catch(() => {})
 
       const consentRow = await db.prepare('SELECT COUNT(*) AS count FROM consent_ledger').get()
