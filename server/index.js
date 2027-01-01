@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
-import { DB_MODE, ensureDbReady, resolveDbCaCert } from './db.js'
+import { DB_MODE, ensureDbReady, isValidPemCert, resolveDbCaCert } from './db.js'
 import { STORAGE_MODE } from './storage.js'
 import { attachUser, enforceSameOrigin, rejectAadhaarInBody, securityHeaders } from './middleware.js'
 import authRoutes from './routes/auth.js'
@@ -25,6 +25,7 @@ app.use('/api', rejectAadhaarInBody)
 app.use('/api', enforceSameOrigin)
 
 app.get('/api/health', async (_req, res) => {
+  const ca = resolveDbCaCert()
   try {
     await ensureDbReady()
     return res.json({
@@ -32,7 +33,8 @@ app.get('/api/health', async (_req, res) => {
       service: 'swastik-cmd-api',
       db: DB_MODE,
       storage: STORAGE_MODE,
-      caConfigured: Boolean(resolveDbCaCert()),
+      caConfigured: Boolean(ca),
+      caValidPem: ca ? isValidPemCert(ca) : false,
     })
   } catch (err) {
     console.error('[Health DB Error]', err)
@@ -41,7 +43,8 @@ app.get('/api/health', async (_req, res) => {
       service: 'swastik-cmd-api',
       db: DB_MODE,
       storage: STORAGE_MODE,
-      caConfigured: Boolean(resolveDbCaCert()),
+      caConfigured: Boolean(ca),
+      caValidPem: ca ? isValidPemCert(ca) : false,
       errorCode: err?.code || 'ERR_DB_INIT',
     })
   }

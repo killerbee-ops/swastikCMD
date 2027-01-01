@@ -1,5 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import tls from 'node:tls'
+import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import pg from 'pg'
@@ -40,6 +42,16 @@ export function normalizePemCertificates(text) {
   return blocks.length > 0 ? blocks.join('\n') : text.trim()
 }
 
+export function isValidPemCert(pem) {
+  if (!pem || typeof pem !== 'string' || !pem.includes('BEGIN CERTIFICATE')) return false
+  try {
+    new crypto.X509Certificate(pem)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function resolveDbCaCert() {
   let raw = String(
     process.env.SWASTIK_DB_CA_CERT ||
@@ -69,12 +81,15 @@ export function resolveDbCaCert() {
       return normalizePemCertificates(decoded)
     }
   } catch {}
-  return normalized
+  return undefined
 }
 
 export function buildPgPoolConfig(connStr) {
   const ca = resolveDbCaCert()
-  const sslConfig = { rejectUnauthorized: true, ...(ca ? { ca } : {}) }
+  const sslConfig = {
+    rejectUnauthorized: true,
+    ...(ca ? { ca: [ca, ...tls.rootCertificates] } : {}),
+  }
   try {
     const parsed = new URL(connStr)
     const isLocal =
@@ -83,6 +98,9 @@ export function buildPgPoolConfig(connStr) {
       parsed.hostname === '::1'
     parsed.searchParams.delete('sslmode')
     parsed.searchParams.delete('supa')
+    parsed.searchParams.delete('sslrootcert')
+    parsed.searchParams.delete('sslcert')
+    parsed.searchParams.delete('sslkey')
     return {
       connectionString: parsed.toString(),
       max: 5,
