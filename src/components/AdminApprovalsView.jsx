@@ -25,11 +25,13 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
           <div className="flex items-center gap-3">
             <button type="button" onClick={onBack} className="flex items-center gap-2.5">
               <img
-                src="/logo.png"
-                alt="SWASTIK CMD"
-                className="h-9 w-9 shrink-0 rounded-full object-contain"
+                src="/logo.png?v=3"
+                alt="EX-SERVICEMEN RESETTLEMENT HUB"
+                className="h-9 w-auto shrink-0 rounded-[4px] bg-white px-1 py-0.5 object-contain"
               />
-              <span className="text-sm font-semibold tracking-[0.04em]">SWASTIK CMD</span>
+              <span className="text-sm font-semibold tracking-[0.03em]">
+                EX-SERVICEMEN RESETTLEMENT HUB
+              </span>
             </button>
             <span className="rounded-[3px] border border-[#d6d3c9] bg-[#f6f5f1] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#2d3a2e]">
               Verification Desk

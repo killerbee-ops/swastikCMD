@@ -169,12 +169,12 @@ export default function LoginView({
               title="Back to portal selection"
             >
               <img
-                src="/logo.png"
-                alt="SWASTIK CMD"
-                className="h-9 w-9 shrink-0 rounded-full object-contain"
+                src="/logo.png?v=3"
+                alt="EX-SERVICEMEN RESETTLEMENT HUB"
+                className="h-9 w-auto shrink-0 rounded-[4px] bg-white px-1 py-0.5 object-contain"
               />
-              <span className={`text-sm font-semibold tracking-[0.04em] ${theme.brandText}`}>
-                SWASTIK CMD
+              <span className={`text-sm font-semibold tracking-[0.03em] ${theme.brandText}`}>
+                EX-SERVICEMEN RESETTLEMENT HUB
               </span>
             </button>
             <span
@@ -390,7 +390,7 @@ export default function LoginView({
 
       <footer className={`border-t ${theme.footer}`}>
         <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-2 px-5 py-4 text-xs sm:flex-row sm:items-center">
-          <span>SWASTIK CMD · {theme.portalLabel}</span>
+          <span>EX-SERVICEMEN RESETTLEMENT HUB · {theme.portalLabel}</span>
           <span className="text-[11px] opacity-80">
             Consent-gated identity & credential verification
           </span>

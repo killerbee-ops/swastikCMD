@@ -15,12 +15,12 @@ export default function PortalLanding({
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-5">
           <div className="flex items-center gap-2.5">
             <img
-              src="/logo.png"
-              alt="SWASTIK CMD"
-              className="h-9 w-9 shrink-0 rounded-full object-contain"
+              src="/logo.png?v=3"
+              alt="EX-SERVICEMEN RESETTLEMENT HUB"
+              className="h-9 w-auto shrink-0 rounded-[4px] bg-white px-1 py-0.5 object-contain"
             />
-            <span className="text-sm font-semibold tracking-[0.04em] text-[#161816]">
-              SWASTIK CMD
+            <span className="text-sm font-semibold tracking-[0.03em] text-[#161816]">
+              EX-SERVICEMEN RESETTLEMENT HUB
             </span>
           </div>
           <span className="font-mono text-[11px] uppercase tracking-wider text-stone-400">
@@ -128,7 +128,7 @@ export default function PortalLanding({
       <footer className="border-t border-[#e2e0d8] bg-white">
         <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-2 px-5 py-4 text-xs text-stone-500 sm:flex-row sm:items-center">
           <span>
-            SWASTIK CMD · Independent platform (not affiliated with MoD / Armed Forces)
+            EX-SERVICEMEN RESETTLEMENT HUB · Independent platform (not affiliated with MoD / Armed Forces)
           </span>
           <div className="flex flex-wrap items-center gap-4">
             <a href="#/legal/privacy" className="text-stone-500 transition hover:text-[#161816]">

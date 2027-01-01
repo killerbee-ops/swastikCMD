@@ -1,4 +1,4 @@
-# SWASTIK CMD
+# EX-SERVICEMEN RESETTLEMENT HUB
 
 Full-stack web application connecting Indian ex-Agniveers (4-year and 6-year tenure across Army, Navy, and Air Force) with registered hiring companies through consent-based document verification.
 

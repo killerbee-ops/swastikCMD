@@ -50,11 +50,13 @@ export default function LegalComplianceView({
           <div className="flex items-center gap-3">
             <button type="button" onClick={onBack} className="flex items-center gap-2.5">
               <img
-                src="/logo.png"
-                alt="SWASTIK CMD"
-                className="h-9 w-9 shrink-0 rounded-full object-contain"
+                src="/logo.png?v=3"
+                alt="EX-SERVICEMEN RESETTLEMENT HUB"
+                className="h-9 w-auto shrink-0 rounded-[4px] bg-white px-1 py-0.5 object-contain"
               />
-              <span className="text-sm font-semibold tracking-[0.04em]">SWASTIK CMD</span>
+              <span className="text-sm font-semibold tracking-[0.03em]">
+                EX-SERVICEMEN RESETTLEMENT HUB
+              </span>
             </button>
             <span className="hidden rounded-[3px] border border-[#d6d3c9] bg-[#f6f5f1] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#2d3a2e] sm:inline-block">
               Legal & Compliance · India
@@ -101,7 +103,7 @@ export default function LegalComplianceView({
         </div>
 
         <div className="mt-6 border border-[#d6d3c9] bg-[#ebe9e0] px-4 py-3 text-xs leading-relaxed text-[#161816]">
-          <span className="font-semibold">Independent Platform Notice:</span> SWASTIK CMD is a private platform and is{' '}
+          <span className="font-semibold">Independent Platform Notice:</span> EX-SERVICEMEN RESETTLEMENT HUB is a private platform and is{' '}
           <span className="font-semibold">not</span> affiliated with, endorsed by, or an official portal of the Ministry of Defence (MoD), Indian Army, Indian Navy, Indian Air Force, or UIDAI.
         </div>
 
@@ -132,7 +134,7 @@ export default function LegalComplianceView({
                 2. Aadhaar & Masked-ID Handling
               </h2>
               <p className="text-xs">
-                SWASTIK CMD does not require Aadhaar — you may use PAN, Driving Licence, or Passport instead, or a Masked Aadhaar (last 4 digits only). 12-digit Aadhaar patterns are blocked automatically on tested server text inputs: registration forms, profile edits, habits, abilities, document upload forms, company profile edits, office image captions, job posts, consent/share requests, job reports, and grievances. Uploaded PDF and image files are <span className="font-medium">not</span> OCR-scanned automatically and rely on uploader confirmation and manual Verification Desk inspection.
+                EX-SERVICEMEN RESETTLEMENT HUB does not require Aadhaar — you may use PAN, Driving Licence, or Passport instead, or a Masked Aadhaar (last 4 digits only). 12-digit Aadhaar patterns are blocked automatically on tested server text inputs: registration forms, profile edits, habits, abilities, document upload forms, company profile edits, office image captions, job posts, consent/share requests, job reports, and grievances. Uploaded PDF and image files are <span className="font-medium">not</span> OCR-scanned automatically and rely on uploader confirmation and manual Verification Desk inspection.
               </p>
             </section>
 
@@ -191,7 +193,7 @@ export default function LegalComplianceView({
                 2. Platform Role & Moderation
               </h2>
               <p className="text-xs">
-                SWASTIK CMD connects ex-Agniveers and registered employers and is free for ex-Agniveers. The Verification Desk checks uploaded document attachments before marking documents <span className="font-mono">Verified</span> and can reject documents or remove reported job listings. Employers remain solely responsible for employment contracts, background checks, and compliance with Indian law.
+                EX-SERVICEMEN RESETTLEMENT HUB connects ex-Agniveers and registered employers and is free for ex-Agniveers. The Verification Desk checks uploaded document attachments before marking documents <span className="font-mono">Verified</span> and can reject documents or remove reported job listings. Employers remain solely responsible for employment contracts, background checks, and compliance with Indian law.
               </p>
             </section>
           </div>

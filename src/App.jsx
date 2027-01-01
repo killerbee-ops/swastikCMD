@@ -173,7 +173,7 @@ export default function App() {
   if (state.loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#f6f5f1] text-xs font-mono text-stone-500">
-        Loading SWASTIK CMD...
+        Loading EX-SERVICEMEN RESETTLEMENT HUB...
       </div>
     )
   }
@@ -369,12 +369,12 @@ export default function App() {
                 title="Portal selection"
               >
                 <img
-                  src="/logo.png"
-                  alt="SWASTIK CMD"
-                  className="h-9 w-9 shrink-0 rounded-full object-contain"
+                  src="/logo.png?v=3"
+                  alt="EX-SERVICEMEN RESETTLEMENT HUB"
+                  className="h-9 w-auto shrink-0 rounded-[4px] bg-white px-1 py-0.5 object-contain"
                 />
-                <span className="text-sm font-semibold tracking-[0.04em] text-[#161816]">
-                  SWASTIK CMD
+                <span className="text-sm font-semibold tracking-[0.03em] text-[#161816]">
+                  EX-SERVICEMEN RESETTLEMENT HUB
                 </span>
               </button>
               <span className="hidden rounded-[3px] border border-[#d6d3c9] bg-[#f6f5f1] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#2d3a2e] sm:inline-block">
@@ -486,7 +486,7 @@ export default function App() {
         <footer className="border-t border-[#e2e0d8] bg-white">
           <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-2 px-5 py-4 text-xs text-stone-500 sm:flex-row sm:items-center">
             <span>
-              SWASTIK CMD · Free for Agniveers. Never pay anyone for a job here.
+              EX-SERVICEMEN RESETTLEMENT HUB · Free for Agniveers. Never pay anyone for a job here.
             </span>
             <div className="flex flex-wrap items-center gap-4 text-stone-400">
               <a href="#/legal/privacy" className="hover:text-[#161816]">DPDP Privacy</a>
@@ -536,12 +536,12 @@ export default function App() {
               title="Portal selection"
             >
               <img
-                src="/logo.png"
-                alt="SWASTIK CMD"
-                className="h-9 w-9 shrink-0 rounded-full object-contain"
+                src="/logo.png?v=3"
+                alt="EX-SERVICEMEN RESETTLEMENT HUB"
+                className="h-9 w-auto shrink-0 rounded-[4px] bg-white px-1 py-0.5 object-contain"
               />
-              <span className="text-sm font-semibold tracking-[0.04em] text-white">
-                SWASTIK CMD
+              <span className="text-sm font-semibold tracking-[0.03em] text-white">
+                EX-SERVICEMEN RESETTLEMENT HUB
               </span>
             </button>
             <span className="hidden rounded-[3px] border border-slate-600 bg-slate-800 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-slate-300 sm:inline-block">
@@ -638,7 +638,7 @@ export default function App() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-2 px-5 py-4 text-xs text-slate-500 sm:flex-row sm:items-center">
           <span>
-            SWASTIK CMD · Employer Console ({activeCompany?.name}). Documents stay masked until approved.
+            EX-SERVICEMEN RESETTLEMENT HUB · Employer Console ({activeCompany?.name}). Documents stay masked until approved.
           </span>
           <div className="flex flex-wrap items-center gap-4 text-slate-400">
             <a href="#/legal/employer" className="hover:text-slate-900">DPDP & PSARA Terms</a>
