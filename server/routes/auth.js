@@ -16,7 +16,7 @@ const router = express.Router()
 
 const STANDARD_CHECKLIST_META = {
   discharge: { title: 'Discharge certificate', category: 'From Service', type: 'Service Record' },
-  skill: { title: 'Agniveer skill certificate', category: 'From Service', type: 'Skill Proficiency' },
+  skill: { title: 'Trade / skill certificate', category: 'From Service', type: 'Skill Proficiency' },
   class12_eq: { title: 'Class 12 equivalence', category: 'From Service', type: 'Education Equivalence' },
   gov_id: { title: 'Government ID (Aadhaar / PAN)', category: 'Identity & Education', type: 'National ID' },
   marksheet: { title: 'Class 10 or 12 marksheet', category: 'Identity & Education', type: 'Education' },
@@ -478,7 +478,7 @@ router.post('/register/agniveer', async (req, res) => {
     req,
   )
 
-  await logActivity(userId, fullName, 'Registered new Agniveer profile with DPDP & OpSec consent', 'profile')
+  await logActivity(userId, fullName, 'Registered new Ex-Serviceman profile with DPDP & OpSec consent', 'profile')
 
   const user = await db.prepare('SELECT id, role, email, phone, language, created_at FROM users WHERE id = ?').get(userId)
   await issueUserSession(res, user)
@@ -578,7 +578,7 @@ router.post('/register/company', async (req, res) => {
       gstin,
       body.psaraNumber || '',
       body.psaraValidUntil || '',
-      JSON.stringify(['Ex-Agniveers', '4–6 yr tenure']),
+      JSON.stringify(['Ex-Servicemen', 'Verified Service']),
       now,
     )
 

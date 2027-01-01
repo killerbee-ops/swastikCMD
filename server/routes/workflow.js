@@ -144,7 +144,7 @@ router.post('/requests/:id/approve', requireRole('agniveer'), async (req, res) =
   const prof = await db.prepare('SELECT full_name FROM agniveer_profiles WHERE user_id = ?').get(req.user.id)
   await logActivity(
     req.user.id,
-    prof?.full_name || 'Agniveer',
+    prof?.full_name || 'Ex-Serviceman',
     `Approved ${comp?.name || 'employer'} access to ${docsToGrant.length} document${docsToGrant.length === 1 ? '' : 's'} (${chosenDuration})`,
     'approve',
   )
@@ -166,7 +166,7 @@ router.post('/requests/:id/decline', requireRole('agniveer'), async (req, res) =
   const prof = await db.prepare('SELECT full_name FROM agniveer_profiles WHERE user_id = ?').get(req.user.id)
   await logActivity(
     req.user.id,
-    prof?.full_name || 'Agniveer',
+    prof?.full_name || 'Ex-Serviceman',
     `Declined verification request from ${comp?.name || 'employer'}`,
     'revoke',
   )
@@ -191,7 +191,7 @@ router.post('/requests/:id/revoke', requireRole('agniveer'), async (req, res) =>
       .run(new Date().toISOString(), existing.id)
     await logActivity(
       req.user.id,
-      prof?.full_name || 'Agniveer',
+      prof?.full_name || 'Ex-Serviceman',
       `Revoked all access for ${comp?.name || 'employer'}`,
       'revoke',
     )
@@ -202,7 +202,7 @@ router.post('/requests/:id/revoke', requireRole('agniveer'), async (req, res) =>
       .run(JSON.stringify(nextDocs), existing.id)
     await logActivity(
       req.user.id,
-      prof?.full_name || 'Agniveer',
+      prof?.full_name || 'Ex-Serviceman',
       `Revoked ${comp?.name || 'employer'} access to 1 document`,
       'revoke',
     )
@@ -267,7 +267,7 @@ router.post('/share', requireRole('agniveer'), async (req, res) => {
   const prof = await db.prepare('SELECT full_name FROM agniveer_profiles WHERE user_id = ?').get(req.user.id)
   await logActivity(
     req.user.id,
-    prof?.full_name || 'Agniveer',
+    prof?.full_name || 'Ex-Serviceman',
     `Shared ${documentIds.length} document${documentIds.length === 1 ? '' : 's'} with ${comp.name}`,
     'approve',
   )
@@ -310,7 +310,7 @@ router.post('/jobs/:id/apply', requireRole('agniveer'), async (req, res) => {
   const prof = await db.prepare('SELECT full_name FROM agniveer_profiles WHERE user_id = ?').get(req.user.id)
   await logActivity(
     req.user.id,
-    prof?.full_name || 'Agniveer',
+    prof?.full_name || 'Ex-Serviceman',
     `Applied for ${role.title} at ${comp?.name || 'employer'}`,
     'request',
   )

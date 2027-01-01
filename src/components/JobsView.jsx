@@ -58,7 +58,7 @@ export default function JobsView({ state, actions }) {
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-[#161816]">Job posts</h1>
           <p className="mt-1 text-xs text-stone-500">
-            Verified employers hiring ex-Agniveers. Free for Agniveers — never pay for a job.
+            Verified employers hiring Ex-Servicemen. Free for Ex-Servicemen — never pay for a job.
           </p>
         </div>
 
@@ -320,7 +320,7 @@ export default function JobsView({ state, actions }) {
               </div>
               <div className="flex justify-between gap-4 py-2.5">
                 <dt className="text-stone-500">Tenure preferred</dt>
-                <dd className="font-medium text-[#161816]">{detailJob.role.tenurePref || '4 or 6 years'}</dd>
+                <dd className="font-medium text-[#161816]">{detailJob.role.tenurePref || 'Any tenure'}</dd>
               </div>
               <div className="flex justify-between gap-4 py-2.5">
                 <dt className="text-stone-500">Requirements</dt>

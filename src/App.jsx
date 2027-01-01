@@ -378,11 +378,11 @@ export default function App() {
                 </span>
               </button>
               <span className="hidden rounded-[3px] border border-[#d6d3c9] bg-[#f6f5f1] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#2d3a2e] sm:inline-block">
-                Agniveer Portal
+                Ex-Servicemen Portal
               </span>
             </div>
 
-            <nav className="hidden h-full items-center gap-6 md:flex" aria-label="Agniveer navigation">
+            <nav className="hidden h-full items-center gap-6 md:flex" aria-label="Ex-Servicemen navigation">
               {agnTabs.map((tab) => {
                 const active = route.tab === tab.id
                 return (
@@ -486,7 +486,7 @@ export default function App() {
         <footer className="border-t border-[#e2e0d8] bg-white">
           <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-2 px-5 py-4 text-xs text-stone-500 sm:flex-row sm:items-center">
             <span>
-              EX-SERVICEMEN RESETTLEMENT HUB · Free for Agniveers. Never pay anyone for a job here.
+              EX-SERVICEMEN RESETTLEMENT HUB · Free for Ex-Servicemen. Never pay anyone for a job here.
             </span>
             <div className="flex flex-wrap items-center gap-4 text-stone-400">
               <a href="#/legal/privacy" className="hover:text-[#161816]">DPDP Privacy</a>
@@ -514,7 +514,7 @@ export default function App() {
   ).length
 
   const compTabs = [
-    { id: 'roster', label: 'Ex-Agniveer Roster' },
+    { id: 'roster', label: 'Ex-Servicemen Roster' },
     {
       id: 'requests',
       label: 'Applicants & Requests',

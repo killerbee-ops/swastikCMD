@@ -173,7 +173,7 @@ export default function CompaniesConsentView({ state, actions }) {
       {/* Registered Employers */}
       <section>
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-stone-500">
-          Registered employers hiring ex-Agniveers
+          Registered employers hiring Ex-Servicemen
         </h2>
         <div className="divide-y divide-[#eceae2] border-y border-[#e2e0d8] bg-white">
           {companies.map((company) => {

@@ -11,6 +11,7 @@ import {
   JOB_TYPE_OPTIONS,
   SHIFT_OPTIONS,
   STANDARD_DOC_CHECKLIST,
+  TENURE_OPTIONS,
   WEEKLY_OFF_OPTIONS,
   formatDate,
   formatRelativeTime,
@@ -82,7 +83,7 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
     armedRole: 'Unarmed',
     fitnessReq: '',
     joiningDate: '',
-    tenurePref: '4 or 6 years',
+    tenurePref: 'Any tenure',
   })
 
   const toggleArr = (arr = [], item) =>
@@ -199,7 +200,7 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
       armedRole: 'Unarmed',
       fitnessReq: '',
       joiningDate: '',
-      tenurePref: '4 or 6 years',
+      tenurePref: 'Any tenure',
     })
     setAddingRole(false)
   }
@@ -211,7 +212,7 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-950">
             {companyTab === 'roster'
-              ? 'Ex-Agniveer Roster'
+              ? 'Ex-Servicemen Roster'
               : companyTab === 'requests'
                 ? 'Applicants & Requests'
                 : 'Company Profile & Posts'}
@@ -274,22 +275,19 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                 ))}
               </div>
 
-              <div className="inline-flex rounded-md border border-slate-300 bg-white p-0.5 text-xs">
-                {['All', '4 years', '6 years'].map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setTenureFilter(t)}
-                    className={`rounded-[4px] px-2.5 py-1 font-medium transition ${
-                      tenureFilter === t
-                        ? 'bg-[#1f262c] text-white'
-                        : 'text-slate-500 hover:text-slate-900'
-                    }`}
-                  >
-                    {t === 'All' ? 'All tenure' : t === '4 years' ? '4 yr' : '6 yr'}
-                  </button>
+              <select
+                value={tenureFilter}
+                onChange={(e) => setTenureFilter(e.target.value)}
+                aria-label="Filter by tenure"
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[#1f262c] focus:outline-none"
+              >
+                <option value="All">All tenures</option>
+                {TENURE_OPTIONS.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
                 ))}
-              </div>
+              </select>
 
               <select
                 value={shiftFilter}
@@ -333,7 +331,7 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
             <table className="w-full min-w-[740px] text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-medium uppercase tracking-wide text-slate-500">
-                  <th className="py-2.5 pl-4 pr-3 font-medium">Ex-Agniveer</th>
+                  <th className="py-2.5 pl-4 pr-3 font-medium">Ex-Serviceman</th>
                   <th className="px-3 py-2.5 font-medium">Wing & Tenure</th>
                   <th className="px-3 py-2.5 font-medium">Join / Medical</th>
                   <th className="px-3 py-2.5 font-medium">Location</th>
@@ -346,7 +344,7 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                 {filteredCandidates.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-10 text-center text-xs text-slate-500">
-                      No matching ex-Agniveers.
+                      No matching ex-servicemen.
                     </td>
                   </tr>
                 ) : (
@@ -716,7 +714,7 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                   Company office & workplace photos ({(activeCompany.officeImages || []).length}/8)
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Real photos of your office, warehouse, or guard command post visible to applying ex-Agniveers.
+                  Real photos of your office, warehouse, or guard command post visible to applying Ex-Servicemen.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -884,8 +882,8 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
                   {activeCompany.trustTier === 'Pending review' || !consentActive
-                    ? 'Posts are hidden from Agniveers while your company is Pending review or consent is withdrawn.'
-                    : 'Published live inside the Agniveer Portal Jobs tab.'}
+                    ? 'Posts are hidden from Ex-Servicemen while your company is Pending review or consent is withdrawn.'
+                    : 'Published live inside the Ex-Servicemen Portal Jobs tab.'}
                 </p>
               </div>
               {!addingRole && (
@@ -1074,9 +1072,12 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
                       onChange={(e) => setRoleForm((r) => ({ ...r, tenurePref: e.target.value }))}
                       className={cInput}
                     >
-                      <option value="4 or 6 years">4 or 6 years</option>
-                      <option value="4 years+">4 years+</option>
-                      <option value="6 years">6 years only</option>
+                      <option value="Any tenure">Any tenure</option>
+                      {TENURE_OPTIONS.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -1493,7 +1494,7 @@ export default function CompanyDashboard({ state, actions, companyTab }) {
         open={reqModalOpen}
         onClose={() => setReqModalOpen(false)}
         title={selectedCandidate ? `Request documents · ${selectedCandidate.fullName}` : ''}
-        subtitle="The Agniveer can selectively approve or decline each record."
+        subtitle="The Ex-Serviceman can selectively approve or decline each record."
       >
         {selectedCandidate && (
           <form

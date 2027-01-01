@@ -107,9 +107,9 @@ export default function LoginView({
         portalLabel: 'Employer Console',
         idLabel: 'Work email or mobile number',
         panelTag: 'EMPLOYER ACCESS',
-        panelTitle: 'Verified ex-Agniveer hiring console',
+        panelTitle: 'Verified Ex-Servicemen hiring console',
         panelDesc:
-          'Access candidate service profiles, filter by wing and 4 or 6 year tenure, and request consent-gated verification.',
+          'Access candidate service profiles, filter by service wing and tenure, and request consent-gated verification.',
         points: [
           { icon: ShieldCheck, text: 'PSARA, GSTIN & CIN verified employer registry' },
           { icon: Lock, text: 'Masked IDs — opened only on candidate approval' },
@@ -135,15 +135,15 @@ export default function LoginView({
         secondaryBtn:
           'w-full rounded-md border border-[#d8d5cc] bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:border-stone-400 hover:bg-stone-50',
         footer: 'border-[#e2e0d8] bg-white text-stone-500',
-        portalLabel: isAdmin ? 'Verification Desk' : 'Agniveer Portal',
+        portalLabel: isAdmin ? 'Verification Desk' : 'Ex-Servicemen Portal',
         idLabel: isAdmin ? 'Admin email or mobile' : 'Mobile number or email',
-        panelTag: isAdmin ? 'VERIFICATION OFFICER' : 'EX-AGNIVEER ACCESS',
+        panelTag: isAdmin ? 'VERIFICATION OFFICER' : 'EX-SERVICEMEN ACCESS',
         panelTitle: isAdmin
           ? 'Document & employer verification desk'
           : 'Your service record, skills & transition hub',
         panelDesc: isAdmin
-          ? 'Confirm Agniveer discharge and skill records, verify employer PSARA/GSTIN filings, and moderate reported job posts.'
-          : 'Keep your 4 or 6 year discharge documents, personal habits, and abilities verified and ready for trusted employers.',
+          ? 'Confirm Ex-Serviceman discharge and skill records, verify employer PSARA/GSTIN filings, and moderate reported job posts.'
+          : 'Keep your discharge documents, personal habits, and abilities verified and ready for trusted employers.',
         points: isAdmin
           ? [
               { icon: ShieldCheck, text: 'Confirm authenticity of service & exit records' },
@@ -151,7 +151,7 @@ export default function LoginView({
               { icon: FileCheck2, text: 'Review and resolve flagged job listings' },
             ]
           : [
-              { icon: ShieldCheck, text: '100% free for ex-Agniveers across all wings' },
+              { icon: ShieldCheck, text: '100% free for Ex-Servicemen across all wings' },
               { icon: Lock, text: 'Aadhaar, PAN & DOB stay masked until you approve' },
               { icon: FileCheck2, text: 'Time-bound employer access — revoke anytime' },
             ],

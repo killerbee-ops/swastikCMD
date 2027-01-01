@@ -115,7 +115,7 @@ export default function LegalComplianceView({
               </h2>
               <ul className="list-disc space-y-1 pl-5 text-xs">
                 <li>
-                  <span className="font-medium text-[#161816]">Agniveer registration & profile fields:</span> Full name, mobile number, optional email, city/district & state, date of birth, bio summary, service wing & tenure (4 or 6 years), trade, height/weight, languages, open-to-work & availability status, training courses, personal habits, abilities, job preferences, optional profile photo, and optional nominee name/contact. Profile fields for service number, medical category, exit status, and conduct remain blank because the Admin Verification screen does not populate them.
+                  <span className="font-medium text-[#161816]">Ex-Servicemen registration & profile fields:</span> Full name, mobile number, optional email, city/district & state, date of birth, bio summary, service wing & tenure, trade, height/weight, languages, open-to-work & availability status, training courses, personal habits, abilities, job preferences, optional profile photo, and optional nominee name/contact. Profile fields for service number, medical category, exit status, and conduct remain blank because the Admin Verification screen does not populate them.
                 </li>
                 <li>
                   <span className="font-medium text-[#161816]">Uploaded documents & technical logs:</span> Unclassified files you upload (such as discharge certificate, skill certificate, marksheet, ID, police verification, driving/arms licences, and medical fitness documents), consent ledger timestamps, and IP address / browser user-agent metadata in consent and security audit logs.
@@ -144,13 +144,13 @@ export default function LegalComplianceView({
               </h2>
               <ul className="list-disc space-y-1 pl-5 text-xs">
                 <li>
-                  <span className="font-medium text-[#161816]">Access & JSON export:</span> Agniveers (in <span className="font-mono">Profile → Privacy & settings</span>) and Employers (in <span className="font-mono">Company & Posts</span>) can download a JSON export of their own account metadata. Uploaded binary files can be downloaded separately.
+                  <span className="font-medium text-[#161816]">Access & JSON export:</span> Ex-Servicemen (in <span className="font-mono">Profile → Privacy & settings</span>) and Employers (in <span className="font-mono">Company & Posts</span>) can download a JSON export of their own account metadata. Uploaded binary files can be downloaded separately.
                 </li>
                 <li>
                   <span className="font-medium text-[#161816]">Correction:</span> You can edit self-declared profile fields, habits, abilities, and job preferences anytime. Uploaded documents cannot be edited after submission — delete the document and upload a new one. Your identity badge updates from <span className="font-mono">Self-declared</span> to <span className="font-mono">Verified</span> only when the Verification Desk verifies an uploaded Discharge Certificate.
                 </li>
                 <li>
-                  <span className="font-medium text-[#161816]">Consent withdrawal & re-grant:</span> Either an Agniveer or an Employer can withdraw platform consent anytime in settings. Withdrawal immediately revokes active document approvals, cancels pending requests, and cuts server roster discovery and file downloads (and hides employer job posts). Submitted job applications remain in application history unless closed. You can grant consent again from settings (previously revoked document shares remain revoked until newly approved).
+                  <span className="font-medium text-[#161816]">Consent withdrawal & re-grant:</span> Either an Ex-Serviceman or an Employer can withdraw platform consent anytime in settings. Withdrawal immediately revokes active document approvals, cancels pending requests, and cuts server roster discovery and file downloads (and hides employer job posts). Submitted job applications remain in application history unless closed. You can grant consent again from settings (previously revoked document shares remain revoked until newly approved).
                 </li>
                 <li>
                   <span className="font-medium text-[#161816]">Account deletion:</span> Deleting your account immediately removes your profile/company details, documents, uploaded files/photos, job posts, requests, applications, and active sessions from the app. Minimum registration metadata, consent records, and security/activity logs are kept in access-restricted archive tables (not readable by any app route) for <span className="font-medium">400 days</span> and then permanently purged.
@@ -193,7 +193,7 @@ export default function LegalComplianceView({
                 2. Platform Role & Moderation
               </h2>
               <p className="text-xs">
-                EX-SERVICEMEN RESETTLEMENT HUB connects ex-Agniveers and registered employers and is free for ex-Agniveers. The Verification Desk checks uploaded document attachments before marking documents <span className="font-mono">Verified</span> and can reject documents or remove reported job listings. Employers remain solely responsible for employment contracts, background checks, and compliance with Indian law.
+                EX-SERVICEMEN RESETTLEMENT HUB connects Ex-Servicemen and registered employers and is free for Ex-Servicemen. The Verification Desk checks uploaded document attachments before marking documents <span className="font-mono">Verified</span> and can reject documents or remove reported job listings. Employers remain solely responsible for employment contracts, background checks, and compliance with Indian law.
               </p>
             </section>
           </div>
@@ -220,7 +220,7 @@ export default function LegalComplianceView({
                 2. Employer Data Handling Undertaking
               </h2>
               <p className="text-xs">
-                Employers undertake to use consented candidate documents strictly to evaluate the candidate for stated openings, never charge placement or deposit fees to ex-Agniveers, and respect consent expiry or revocation.
+                Employers undertake to use consented candidate documents strictly to evaluate the candidate for stated openings, never charge placement or deposit fees to Ex-Servicemen, and respect consent expiry or revocation.
               </p>
             </section>
           </div>

@@ -401,7 +401,7 @@ router.post('/jobs', requireRole('company'), async (req, res) => {
       b.armedRole || 'Unarmed',
       String(b.fitnessReq || '').trim(),
       String(b.joiningDate || ''),
-      b.tenurePref || '4 or 6 years',
+      b.tenurePref || 'Any tenure',
       new Date().toISOString(),
     )
 

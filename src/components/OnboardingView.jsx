@@ -36,7 +36,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
     password: '',
     agreed: false,
     opsecConfirmed: false,
-    headline: 'Ex-Agniveer, security guard',
+    headline: 'Ex-Serviceman, security supervisor',
     bio: '',
     dateOfBirth: '',
     location: '',
@@ -114,7 +114,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
     }
     if (s === 2) {
       if (agn.headline.trim().length < 3) {
-        return 'Enter a short headline (e.g., Ex-Agniveer, security guard)'
+        return 'Enter a short headline (e.g., Ex-Serviceman, security supervisor)'
       }
       if (!isValidDob(agn.dateOfBirth)) {
         return 'Enter a valid date of birth in DD/MM/YYYY format'
@@ -255,7 +255,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
               </span>
             </button>
             <span className={`hidden rounded-[3px] border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider sm:inline-block ${theme.badge}`}>
-              {isEmployer ? 'Employer Registration' : 'Agniveer Registration'}
+              {isEmployer ? 'Employer Registration' : 'Ex-Serviceman Registration'}
             </span>
           </div>
           <span className="font-mono text-xs opacity-70">
@@ -318,7 +318,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                 </p>
                 <h1 className="mt-1 font-mono text-xl font-medium">Create your account</h1>
                 <p className="mt-1 text-xs text-stone-500">
-                  Free for Agniveers. Never pay anyone for a job here.
+                  Free for Ex-Servicemen. Never pay anyone for a job here.
                 </p>
               </div>
               <div>
@@ -478,7 +478,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                     type="text"
                     value={agn.headline}
                     onChange={(e) => setAgn((a) => ({ ...a, headline: e.target.value }))}
-                    placeholder="Ex-Agniveer, security guard"
+                    placeholder="Ex-Serviceman, security supervisor"
                     className={theme.input}
                   />
                 </div>
@@ -1046,7 +1046,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                   <div>
                     <p className="font-medium">Company office & site photos (optional)</p>
                     <p className="text-[11px] text-slate-500">
-                      Show your main office, dispatch yard, or training facility to ex-Agniveers (up to 8 photos, max 4 MB total per upload).
+                      Show your main office, dispatch yard, or training facility to Ex-Servicemen (up to 8 photos, max 4 MB total per upload).
                     </p>
                   </div>
                   <label className={`cursor-pointer ${theme.secondary}`}>
@@ -1306,7 +1306,7 @@ export default function OnboardingView({ portal, onBack, onCompleteAgniveer, onC
                     >
                       Platform Terms
                     </a>{' '}
-                    & Employer Rules, we declare compliance with PSARA 2005 (for security roles), Minimum Wages, EPF/ESIC laws, and will never charge any fee to ex-Agniveers.
+                    & Employer Rules, we declare compliance with PSARA 2005 (for security roles), Minimum Wages, EPF/ESIC laws, and will never charge any fee to Ex-Servicemen.
                   </span>
                 </label>
               </div>

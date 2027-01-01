@@ -24,7 +24,7 @@ export default function PortalLanding({
             </span>
           </div>
           <span className="font-mono text-[11px] uppercase tracking-wider text-stone-400">
-            4 & 6 Yr Agniveer Registry
+            Ex-Servicemen Registry
           </span>
         </div>
       </header>
@@ -36,13 +36,13 @@ export default function PortalLanding({
             Join as
           </p>
           <h1 className="mt-2.5 text-3xl font-semibold tracking-tight text-[#161816] sm:text-4xl">
-            Ex-Agniveer records. Compliance-checked employers.
+            Ex-Serviceman records. Compliance-checked employers.
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-stone-600">
-            Ex-Agniveers completing 4 or 6 years in the Indian Army, Navy, or Air Force keep their exit documents, personal habits, and skills in one place. Registered companies use a separate console to post jobs, shortlist candidates, and request consent-based checks.
+            Ex-Servicemen separating or retiring from the Indian Army, Navy, or Air Force keep their discharge documents, personal habits, and skills in one place. Registered companies use a separate console to post jobs, shortlist candidates, and request consent-based checks.
           </p>
           <p className="mt-4 inline-block rounded-md border border-[#d6d3c9] bg-[#ebe9e0] px-3 py-1.5 text-xs font-medium text-[#2d3a2e]">
-            Free for Agniveers. Never pay anyone for a job here.
+            Free for Ex-Servicemen. Never pay anyone for a job here.
           </p>
         </div>
 
@@ -52,14 +52,14 @@ export default function PortalLanding({
           <section className="flex flex-col justify-between border border-[#d6d3c9] bg-white">
             <div className="border-b border-[#eceae2] bg-[#2d3a2e] px-6 py-4 text-[#f6f5f1]">
               <p className="font-mono text-[10px] uppercase tracking-widest text-stone-300">
-                Portal 01 · Agniveer
+                Portal 01 · Ex-Servicemen
               </p>
-              <h2 className="mt-1 text-lg font-semibold">I am an Agniveer looking for work</h2>
+              <h2 className="mt-1 text-lg font-semibold">I am an Ex-Serviceman looking for work</h2>
             </div>
 
             <div className="flex-1 p-6">
               <ul className="divide-y divide-[#eceae2] border-y border-[#eceae2] text-xs text-stone-700">
-                <li className="py-2.5">Service & exit document vault (4 & 6 year tenure)</li>
+                <li className="py-2.5">Service & exit document vault (discharge book & records)</li>
                 <li className="py-2.5">Personal details, habits & service skills</li>
                 <li className="py-2.5">Employer job posts & direct applications</li>
                 <li className="py-2.5">Consent-gated employer access & privacy controls</li>
@@ -72,7 +72,7 @@ export default function PortalLanding({
                 onClick={onEnterAgniveer}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#2d3a2e] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#222c23]"
               >
-                Log in as Agniveer
+                Log in as Ex-Serviceman
                 <ArrowRight className="h-4 w-4" />
               </button>
               <button
@@ -80,7 +80,7 @@ export default function PortalLanding({
                 onClick={onRegisterAgniveer}
                 className="w-full rounded-md border border-[#d8d5cc] bg-white px-4 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-50"
               >
-                New Agniveer? Create account
+                New Ex-Serviceman? Create account
               </button>
             </div>
           </section>
@@ -96,7 +96,7 @@ export default function PortalLanding({
 
             <div className="flex-1 p-6">
               <ul className="divide-y divide-slate-100 border-y border-slate-200 text-xs text-slate-700">
-                <li className="py-2.5">Ex-Agniveer roster across Army, Navy & Air Force</li>
+                <li className="py-2.5">Ex-Servicemen roster across Army, Navy & Air Force</li>
                 <li className="py-2.5">Post requirements with salary, shifts & facilities</li>
                 <li className="py-2.5">Hiring pipeline & confirmed joining workflow</li>
                 <li className="py-2.5">CIN, GSTIN & PSARA compliance verification</li>

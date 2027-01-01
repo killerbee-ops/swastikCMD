@@ -255,7 +255,7 @@ export default function HabitsAbilitiesView({ state, actions, onNavigate }) {
                 </button>
               </div>
               <p className="mt-0.5 text-sm text-stone-600">
-                Ex-Agniveer · {profile.wing} · {profile.trade}
+                Ex-Serviceman · {profile.wing} · {profile.trade}
               </p>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-stone-600">
                 {profile.bio}

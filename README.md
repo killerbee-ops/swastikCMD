@@ -1,6 +1,6 @@
 # EX-SERVICEMEN RESETTLEMENT HUB
 
-Full-stack web application connecting Indian ex-Agniveers (4-year and 6-year tenure across Army, Navy, and Air Force) with registered hiring companies through consent-based document verification.
+Full-stack web application connecting Indian Ex-Servicemen (Indian Army, Navy, and Air Force) with registered hiring companies through consent-based document verification.
 
 ## Stack
 - **Frontend:** React, Vite, Tailwind CSS (`src/`)
@@ -9,11 +9,11 @@ Full-stack web application connecting Indian ex-Agniveers (4-year and 6-year ten
 
 ## Portals & Routes
 - `#/` — Portal gateway
-- `#/agniveer/login` & `#/agniveer/register` — Agniveer authentication & 4-step onboarding
-- `#/agniveer/profile`, `#/agniveer/documents`, `#/agniveer/jobs`, `#/agniveer/companies` — Agniveer workspace
+- `#/agniveer/login` & `#/agniveer/register` — Ex-Servicemen authentication & 4-step onboarding
+- `#/agniveer/profile`, `#/agniveer/documents`, `#/agniveer/jobs`, `#/agniveer/companies` — Ex-Servicemen workspace
 - `#/company/login` & `#/company/register` — Employer authentication & 3-step compliance onboarding
 - `#/company/roster`, `#/company/requests`, `#/company/company` — Employer hiring console
-- `#/admin/login` & `#/admin/approvals` — Verification desk for confirming/rejecting Agniveer docs, employer PSARA/compliance filings, and reported job posts
+- `#/admin/login` & `#/admin/approvals` — Verification desk for confirming/rejecting Ex-Serviceman docs, employer PSARA/compliance filings, and reported job posts
 
 ## Run locally
 ```bash

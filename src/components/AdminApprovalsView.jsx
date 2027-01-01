@@ -69,7 +69,7 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
         <div className="border-b border-[#e2e0d8] pb-4">
           <h1 className="font-mono text-2xl font-medium">Verification & Approvals</h1>
           <p className="mt-1 text-xs text-stone-500">
-            Confirm or reject uploaded Agniveer credentials, employer compliance filings, and flagged job posts.
+            Confirm or reject uploaded Ex-Serviceman credentials, employer compliance filings, and flagged job posts.
           </p>
         </div>
 
@@ -202,7 +202,7 @@ export default function AdminApprovalsView({ state, actions, onBack, onLogout })
         {/* 1. Agniveer Document Confirmation Queue */}
         <section>
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-stone-500">
-            Agniveer documents ({pendingAgnDocs} awaiting review · {agniveerDocs.length} total)
+            Ex-Servicemen documents ({pendingAgnDocs} awaiting review · {agniveerDocs.length} total)
           </h2>
           <div className="divide-y divide-[#eceae2] border-y border-[#e2e0d8] bg-white">
             {agniveerDocs.length === 0 ? (

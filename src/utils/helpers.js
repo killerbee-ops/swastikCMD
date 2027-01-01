@@ -225,7 +225,7 @@ export function validateStrongPassword(password = '', contextValues = []) {
 }
 
 export const SERVICE_WINGS = ['Indian Army', 'Indian Navy', 'Indian Air Force']
-export const TENURE_OPTIONS = ['4 years', '6 years']
+export const TENURE_OPTIONS = ['Under 5 years', '4 years', '6 years', '7–14 years', '15–20 years', '20+ years']
 export const MEDICAL_CATEGORIES = ['SHAPE-1', 'SHAPE-2', 'Fit (Civilian)']
 
 export const DOCUMENT_CATEGORIES = [
@@ -236,8 +236,8 @@ export const DOCUMENT_CATEGORIES = [
 ]
 
 export const STANDARD_DOC_CHECKLIST = [
-  { key: 'discharge', title: 'Discharge certificate', subtitle: 'Service records office', category: 'From Service', type: 'Service Record', required: true },
-  { key: 'skill', title: 'Agniveer skill certificate', subtitle: 'Skills from service', category: 'From Service', type: 'Skill Proficiency', required: true },
+  { key: 'discharge', title: 'Discharge book / certificate', subtitle: 'Service records office', category: 'From Service', type: 'Service Record', required: true },
+  { key: 'skill', title: 'Trade / skill certificate', subtitle: 'Skills & trade proficiency from service', category: 'From Service', type: 'Skill Proficiency', required: true },
   { key: 'class12_eq', title: 'Class 12 equivalence', subtitle: 'If issued to you', category: 'From Service', type: 'Education Equivalence', required: false },
   { key: 'gov_id', title: 'Government ID (Aadhaar / PAN)', subtitle: 'Number hidden by default', category: 'Identity & Education', type: 'National ID', required: true },
   { key: 'marksheet', title: 'Class 10 or 12 marksheet', subtitle: 'Education', category: 'Identity & Education', type: 'Education', required: true },
