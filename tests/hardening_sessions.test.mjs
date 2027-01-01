@@ -569,12 +569,18 @@ describe('Session revocation, durations, app stage rules, rate limits, Aadhaar, 
     assert.ok(health.headers.get('content-security-policy'))
   })
 
-  it('8. Database TLS config verifies certificates using CA from environment variable', () => {
+  it('8. Database TLS config verifies certificates using CA from environment variable (including single-line pasted PEM)', () => {
     const testCa = '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A\n-----END CERTIFICATE-----'
     process.env.SWASTIK_DB_CA_CERT = testCa.replace(/\n/g, '\\n')
     const prodCfg = buildPgPoolConfigRef('postgres://user:pw@db.supabase.co:5432/postgres?sslmode=require')
     assert.equal(prodCfg.ssl.rejectUnauthorized, true)
     assert.equal(prodCfg.ssl.ca, testCa)
+
+    // Single-line space-collapsed + quoted PEM (as pasted in Vercel UI) must normalize back to multi-line PEM
+    process.env.SWASTIK_DB_CA_CERT = `"${testCa.replace(/\n/g, ' ')}"`
+    const spacedCfg = buildPgPoolConfigRef('postgres://user:pw@aws-0-ap-south-1.pooler.supabase.com:6543/postgres')
+    assert.equal(spacedCfg.ssl.rejectUnauthorized, true)
+    assert.equal(spacedCfg.ssl.ca, testCa)
 
     const localCfg = buildPgPoolConfigRef('postgres://user:pw@localhost:5432/postgres')
     assert.equal(localCfg.ssl, false)

@@ -26,8 +26,22 @@ const RAW_PG_URL =
 
 export const DB_MODE = RAW_PG_URL ? 'postgres' : 'sqlite'
 
+export function normalizePemCertificates(text) {
+  const blocks = []
+  const regex = /-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----/g
+  let m
+  while ((m = regex.exec(text)) !== null) {
+    const cleanBody = m[1].replace(/\s+/g, '')
+    if (cleanBody) {
+      const wrapped = cleanBody.match(/.{1,64}/g)?.join('\n') || cleanBody
+      blocks.push(`-----BEGIN CERTIFICATE-----\n${wrapped}\n-----END CERTIFICATE-----`)
+    }
+  }
+  return blocks.length > 0 ? blocks.join('\n') : text.trim()
+}
+
 export function resolveDbCaCert() {
-  const raw = String(
+  let raw = String(
     process.env.SWASTIK_DB_CA_CERT ||
       process.env.POSTGRES_CA_CERT ||
       process.env.PG_CA_CERT ||
@@ -36,17 +50,23 @@ export function resolveDbCaCert() {
       '',
   ).trim()
   if (!raw) return undefined
-  const normalized = raw.replace(/\\n/g, '\n').trim()
+  if (
+    (raw.startsWith('"') && raw.endsWith('"')) ||
+    (raw.startsWith("'") && raw.endsWith("'"))
+  ) {
+    raw = raw.slice(1, -1).trim()
+  }
+  const normalized = raw.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').trim()
   if (normalized.includes('BEGIN CERTIFICATE')) {
-    return normalized
+    return normalizePemCertificates(normalized)
   }
   if (fs.existsSync(raw)) {
-    return fs.readFileSync(raw, 'utf8').trim()
+    return normalizePemCertificates(fs.readFileSync(raw, 'utf8').trim())
   }
   try {
     const decoded = Buffer.from(raw, 'base64').toString('utf8').trim()
     if (decoded.includes('BEGIN CERTIFICATE')) {
-      return decoded
+      return normalizePemCertificates(decoded)
     }
   } catch {}
   return normalized

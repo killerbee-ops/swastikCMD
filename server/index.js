@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
-import { DB_MODE, ensureDbReady } from './db.js'
+import { DB_MODE, ensureDbReady, resolveDbCaCert } from './db.js'
 import { STORAGE_MODE } from './storage.js'
 import { attachUser, enforceSameOrigin, rejectAadhaarInBody, securityHeaders } from './middleware.js'
 import authRoutes from './routes/auth.js'
@@ -24,16 +24,35 @@ app.use(express.json({ limit: '2mb' }))
 app.use('/api', rejectAadhaarInBody)
 app.use('/api', enforceSameOrigin)
 
-app.use(async (_req, _res, next) => {
+app.get('/api/health', async (_req, res) => {
+  try {
+    await ensureDbReady()
+    return res.json({
+      ok: true,
+      service: 'swastik-cmd-api',
+      db: DB_MODE,
+      storage: STORAGE_MODE,
+      caConfigured: Boolean(resolveDbCaCert()),
+    })
+  } catch (err) {
+    console.error('[Health DB Error]', err)
+    return res.status(503).json({
+      ok: false,
+      service: 'swastik-cmd-api',
+      db: DB_MODE,
+      storage: STORAGE_MODE,
+      caConfigured: Boolean(resolveDbCaCert()),
+      errorCode: err?.code || 'ERR_DB_INIT',
+    })
+  }
+})
+
+app.use('/api', async (_req, _res, next) => {
   await ensureDbReady()
   next()
 })
 
-app.use(attachUser)
-
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'swastik-cmd-api', db: DB_MODE, storage: STORAGE_MODE })
-})
+app.use('/api', attachUser)
 
 app.use('/api/auth', authRoutes)
 app.use('/api/agniveer', agniveerRoutes)
