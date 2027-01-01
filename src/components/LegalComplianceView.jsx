@@ -119,6 +119,9 @@ export default function LegalComplianceView({
                   <span className="font-medium text-[#161816]">Uploaded documents & technical logs:</span> Unclassified files you upload (such as discharge certificate, skill certificate, marksheet, ID, police verification, driving/arms licences, and medical fitness documents), consent ledger timestamps, and IP address / browser user-agent metadata in consent and security audit logs.
                 </li>
                 <li>
+                  <span className="font-medium text-[#161816]">Visit counts:</span> We use Vercel Web Analytics, without cookies, to count visits.
+                </li>
+                <li>
                   <span className="font-medium text-[#161816]">How employer visibility works:</span> When your profile has <span className="font-medium">Open to work</span> enabled (off by default) and active consent, verified employers can browse your work summary (name, wing, tenure, trade, location, availability, preferred shifts, and habits/abilities marked visible). Your service number, date of birth, medical category, profile photo, bio, and uploaded documents stay hidden on the server until you approve a request (`7 days`, `30 days`, `90 days`, `1 year`, or `Until revoked`). Approving even one document unlocks those dossier fields along with the selected document(s) until expiry or revocation.
                 </li>
               </ul>
